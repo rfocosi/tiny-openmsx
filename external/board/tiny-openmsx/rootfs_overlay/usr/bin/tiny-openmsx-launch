@@ -6,25 +6,10 @@ mkdir -p /tiny-openmsx/roms /tiny-openmsx/disks /tiny-openmsx/systemroms \
          /tiny-openmsx/saves/savestates /tiny-openmsx/saves/persistent /tiny-openmsx/saves/screenshots \
          /tiny-openmsx/saves/replays /tiny-openmsx/config/openmsx/setups
 
-# Hybrid MSX2+ BIOS auto-detection (used as initial default_machine on first boot)
-AUTO_MACHINE="C-BIOS_MSX2+"
-find_rom() {
-    find /tiny-openmsx/systemroms -maxdepth 2 -iname "$1" 2>/dev/null | head -n 1
-}
-if [ -n "$(find_rom 'fs-a1wsx_basic-bios2p.rom')" ]; then
-    AUTO_MACHINE="Panasonic_FS-A1WSX"
-elif [ -n "$(find_rom 'fs-a1wx_basic-bios2p.rom')" ]; then
-    AUTO_MACHINE="Panasonic_FS-A1WX"
-elif [ -n "$(find_rom 'hb-f1xv_basic-bios2p.rom')" ]; then
-    AUTO_MACHINE="Sony_HB-F1XV"
-elif [ -n "$(find_rom 'hb-f1xdj_basic-bios2p.rom')" ]; then
-    AUTO_MACHINE="Sony_HB-F1XDJ"
-fi
-
 # Default openMSX settings.xml on first boot (fullscreen KMSDRM, GLES2, low-latency ALSA)
 SETTINGS_DST="/tiny-openmsx/config/openmsx/settings.xml"
 if [ ! -f "${SETTINGS_DST}" ]; then
-    cat > "${SETTINGS_DST}" <<EOF
+    cat > "${SETTINGS_DST}" <<'EOF'
 <!DOCTYPE settings SYSTEM 'settings.dtd'>
 <settings>
   <settings>
@@ -36,7 +21,7 @@ if [ ! -f "${SETTINGS_DST}" ]; then
     <setting id="sound_driver">sdl</setting>
     <setting id="samples">512</setting>
     <setting id="maxframeskip">2</setting>
-    <setting id="default_machine">${AUTO_MACHINE}</setting>
+    <setting id="default_machine">C-BIOS_MSX2+</setting>
   </settings>
 </settings>
 EOF

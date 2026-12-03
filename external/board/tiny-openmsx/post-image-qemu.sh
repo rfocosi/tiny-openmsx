@@ -20,7 +20,8 @@ Tiny-openMSX (QEMU virt) - MSXDATA Partition
 
 - roms/       : Put MSX / MSX2 / MSX2+ cartridge ROMs (.rom) here
 - disks/      : Put MSX floppy disk images (.dsk) here
-- systemroms/ : Optional real MSX2+ BIOS ROMs (e.g. Panasonic FS-A1WSX)
+- systemroms/ : Optional real MSX2+ BIOS ROMs
+                If absent, Tiny-openMSX boots C-BIOS MSX2+ automatically.
 - saves/      : Savestates and SRAM saves
 - config/     : openMSX settings, setup.conf / machine.conf overrides
 EOF

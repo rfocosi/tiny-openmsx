@@ -10,14 +10,9 @@ A custom, minimal **64-bit (`aarch64`) Buildroot Linux OS** for the **Raspberry 
 - **Read-Only RootFS**: LZ4-compressed **SquashFS** (`~55 MB`), making hard power-offs safe at any time.
 - **Built-in OSD Menu (`F10`)**: Uses openMSX 22.0's native Dear ImGui menu to load `.rom` cartridges, `.dsk` floppies, savestates, and exit cleanly.
 - **Clean Power-Off on Exit**: Exiting `openMSX` syncs the FAT32 data partition and powers off the Raspberry Pi cleanly.
-- **Hybrid MSX2+ BIOS**:
+- **C-BIOS MSX2+**:
   - Boots **C-BIOS MSX2+** (`C-BIOS_MSX2+`) out-of-the-box with zero extra files.
-  - Automatically switches to a real MSX2+ machine if you place system ROMs in `/systemroms/` on the `MSXDATA` partition:
-    - `fs-a1wsx_basic-bios2p.rom` → `Panasonic_FS-A1WSX`
-    - `fs-a1wx_basic-bios2p.rom` → `Panasonic_FS-A1WX`
-    - `hb-f1xv_basic-bios2p.rom` → `Sony_HB-F1XV`
-    - `hb-f1xdj_basic-bios2p.rom` → `Sony_HB-F1XDJ`
-  - Or override the machine explicitly by writing a machine name (e.g. `Panasonic_FS-A1WSX`) to `config/machine.conf`.
+  - Override the machine explicitly by writing a machine name (e.g. `C-BIOS_MSX2`) to `config/machine.conf`.
 - **USB Hot-Plug**: USB keyboards, gamepads (including 2.4GHz wireless dongles), and USB flash drives (auto-mounted under `/media/usb/`) work via `mdev`.
 - **Optional Background Wi-Fi + SSH/SFTP**: Starts asynchronously *after* `openMSX` launches (zero boot delay).
 
@@ -86,7 +81,7 @@ You can also flash `output/images/sdcard.img` using **Raspberry Pi Imager** (*Us
 | :--- | :--- | :--- | :--- |
 | `1` (`boot`) | FAT32 | 64 MB | RPi Zero 2W firmware, `config.txt`, `cmdline.txt`, `Image`, DTB/overlays |
 | `2` (`rootfs`) | SquashFS (LZ4) | ~55 MB | Read-only Linux root filesystem + `openMSX 22.0` + C-BIOS |
-| `3` (`MSXDATA`) | FAT32 | 256 MB | User data: `roms/`, `disks/`, `systemroms/`, `saves/`, `config/`, `wifi.conf` |
+| `3` (`MSXDATA`) | FAT32 | 256 MB | User data: `roms/`, `disks/`, `saves/`, `config/`, `wifi.conf` |
 
 *(You can expand the `MSXDATA` partition on your PC using GParted / Disks if you need more than 256 MB for disk images.)*
 
@@ -94,15 +89,14 @@ You can also flash `output/images/sdcard.img` using **Raspberry Pi Imager** (*Us
 
 ## Using Tiny-openMSX
 
-1. **Adding Games & BIOS**: Plug the microSD card into your PC and open the `MSXDATA` partition:
+1. **Adding Games**: Plug the microSD card into your PC and open the `MSXDATA` partition:
    - `roms/` — Cartridge ROMs (`.rom`)
    - `disks/` — Floppy disk images (`.dsk`)
-   - `systemroms/` — Optional real MSX2+ system ROMs
    - `saves/` — Savestates and SRAM saves
 2. **In-Emulator Menu**:
    - Move the mouse to the top of the screen (or press the **`Menu`** key) to open openMSX's ImGui menu bar (insert cartridges/disks, savestates, settings, or **Exit** to power off).
    - Press **`F10`** to toggle the openMSX command console.
-   - *(Note: Without real MSX2+ BIOS ROMs, C-BIOS boots to a static "No cartridge" screen until you insert a `.rom` from the menu.)*
+   - *(Note: C-BIOS boots to a static "No cartridge" screen until you insert a `.rom` from the menu.)*
 3. **Optional Background Wi-Fi & SSH/SFTP**:
    - Configure Wi-Fi directly in openMSX via **Settings → Wi-Fi → Configure Wi-Fi...** (writes `SSID`, `PSK`, and `COUNTRY` to `MSXDATA/wifi.conf`, connects in the background, and displays the current IP under **Settings → Wi-Fi**), or on `MSXDATA` by renaming `wifi.conf.example` to `wifi.conf`.
    - `openMSX` and SSH/SFTP run as the non-root user **`tiny`** (root login is disabled; `tiny` has full write access only to `/tiny-openmsx`).
