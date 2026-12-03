@@ -1,0 +1,11 @@
+--- a/src/imgui/ImGuiConsole.cc
++++ b/src/imgui/ImGuiConsole.cc
+@@ -542,7 +542,7 @@
+ 	if (data->EventFlag & ImGuiInputTextFlags_CallbackHistory) {
+ 		bool match = false;
+ 		if (data->EventKey == ImGuiKey_UpArrow) {
+-			while (!match && (historyPos < narrow<int>(history.size() - 1))) {
++			while (!match && (historyPos < narrow<int>(history.size()) - 1)) {
+ 				++historyPos;
+ 				match = history[historyPos].starts_with(historyBackupLine);
+ 			}
