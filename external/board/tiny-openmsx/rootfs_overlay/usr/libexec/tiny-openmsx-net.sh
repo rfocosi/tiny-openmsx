@@ -54,6 +54,8 @@ dump_net_diag() {
         cat /tmp/wpa.log 2>/dev/null || true
         echo "=== udhcpc.log ==="
         cat /tmp/udhcpc.log 2>/dev/null || true
+        echo "=== ip addr eth0 ==="
+        ip addr show eth0 2>/dev/null || true
         echo "=== ip addr wlan0 ==="
         ip addr show wlan0 2>/dev/null || true
         echo "=== ip -s link wlan0 ==="
@@ -536,6 +538,46 @@ do_scan_wifi() {
     set_scan_state "done"
 }
 
+eth0_watcher() {
+    [ -d /sys/class/net/eth0 ] || return 0
+    ip link set eth0 up 2>/dev/null || true
+    ETH_DHCP_PID=""
+
+    while true; do
+        CARRIER=0
+        [ -r /sys/class/net/eth0/carrier ] && CARRIER="$(cat /sys/class/net/eth0/carrier 2>/dev/null || echo 0)"
+        if [ "${CARRIER}" = "1" ]; then
+            ETH_IP="$(ip -4 addr show dev eth0 2>/dev/null | sed -n 's/.*inet \([0-9.]*\).*/\1/p' | head -n 1)"
+            if [ -z "${ETH_IP}" ]; then
+                if [ -n "${ETH_DHCP_PID}" ]; then
+                    kill "${ETH_DHCP_PID}" 2>/dev/null || true
+                    ETH_DHCP_PID=""
+                fi
+                udhcpc -i eth0 -f -t 6 -T 2 -A 3 -x hostname:tiny-openmsx >/tmp/udhcpc-eth0.log 2>&1 &
+                ETH_DHCP_PID=$!
+                i=0
+                while [ "$i" -lt 10 ]; do
+                    ETH_IP="$(ip -4 addr show dev eth0 2>/dev/null | sed -n 's/.*inet \([0-9.]*\).*/\1/p' | head -n 1)"
+                    if [ -n "${ETH_IP}" ]; then
+                        echo "[net] Ethernet connected: ${ETH_IP}"
+                        if [ -f "${SMB_ENABLED_FLAG}" ] && pidof ksmbd.mountd >/dev/null 2>&1; then
+                            start_wsdd2
+                        fi
+                        break
+                    fi
+                    sleep 1
+                    i=$((i + 1))
+                done
+            fi
+        elif [ -n "${ETH_DHCP_PID}" ]; then
+            kill "${ETH_DHCP_PID}" 2>/dev/null || true
+            ETH_DHCP_PID=""
+            ip addr flush dev eth0 2>/dev/null || true
+        fi
+        sleep 5
+    done
+}
+
 case "${1:-}" in
     --daemon)
         mkdir -p "${NET_RUN_DIR}"
@@ -545,6 +587,7 @@ case "${1:-}" in
         mkfifo -m 660 "${CMD_FIFO}"
         chown root:tiny "${CMD_FIFO}"
 
+        eth0_watcher &
         do_connect || true
         do_start_ssh || true
         do_start_smb || true
