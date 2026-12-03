@@ -31,8 +31,9 @@ echo 0 > /proc/sys/kernel/printk 2>/dev/null || true
 /sbin/udevadm trigger --type=devices --action=add
 /sbin/udevadm settle --timeout=2
 
-# Load vc4 DRM/FB driver if built as module
+# Load vc4/v3d DRM/FB drivers if built as modules
 modprobe vc4 2>/dev/null || true
+modprobe v3d 2>/dev/null || true
 
 # 3. Wait briefly (up to 2s) for /dev/fb0 and display minimal MSX2+ splash
 i=0
@@ -44,10 +45,11 @@ if [ -e /dev/fb0 ] && [ -x /usr/bin/fbv ]; then
     /usr/bin/fbv -c -u -i /usr/share/tiny-openmsx/splash.png </dev/null >/dev/null 2>&1 &
 fi
 
-# Ensure vc4 DRM/KMS driver is loaded and wait up to 5s for /dev/dri/card0
+# Ensure vc4/v3d DRM/KMS drivers are loaded and wait up to 5s for /dev/dri/card*
 modprobe vc4 2>/dev/null || true
+modprobe v3d 2>/dev/null || true
 i=0
-while [ ! -e /dev/dri/card0 ] && [ "$i" -lt 100 ]; do
+while ! ls /dev/dri/card* >/dev/null 2>&1 && [ "$i" -lt 100 ]; do
     usleep 50000 2>/dev/null || sleep 1
     i=$((i + 1))
 done
@@ -69,9 +71,35 @@ if [ -n "${DATA_DEV}" ]; then
     mount -t vfat -o rw,noatime,flush,utf8,shortname=mixed,uid=1000,gid=1000,umask=0022 "${DATA_DEV}" /tiny-openmsx 2>/dev/null || true
 fi
 
-# 5. Ensure HDMI ALSA audio is ready
+# 5. Route ALSA to the active HDMI port (supports Pi 4/5 dual-HDMI) and unmute PCM
+ALSA_CARD=""
+HDMI1_CONN=0
+HDMI2_CONN=0
+for st in /sys/class/drm/card*-HDMI-A-1/status; do
+    [ -f "${st}" ] && grep -qx "connected" "${st}" 2>/dev/null && HDMI1_CONN=1
+done
+for st in /sys/class/drm/card*-HDMI-A-2/status; do
+    [ -f "${st}" ] && grep -qx "connected" "${st}" 2>/dev/null && HDMI2_CONN=1
+done
+if [ -r /proc/asound/cards ]; then
+    if [ "${HDMI2_CONN}" -eq 1 ] && [ "${HDMI1_CONN}" -eq 0 ]; then
+        ALSA_CARD="$(sed -n 's/^[[:space:]]*\([0-9][0-9]*\) \[vc4hdmi1.*\].*/\1/p' /proc/asound/cards | head -n 1)"
+    fi
+    if [ -z "${ALSA_CARD}" ]; then
+        ALSA_CARD="$(sed -n 's/^[[:space:]]*\([0-9][0-9]*\) \[vc4hdmi0.*\].*/\1/p' /proc/asound/cards | head -n 1)"
+    fi
+    if [ -z "${ALSA_CARD}" ]; then
+        ALSA_CARD="$(sed -n 's/^[[:space:]]*\([0-9][0-9]*\) \[vc4hdmi.*\].*/\1/p' /proc/asound/cards | head -n 1)"
+    fi
+fi
+[ -n "${ALSA_CARD}" ] || ALSA_CARD="0"
+cat > /tmp/asound.conf <<EOF
+defaults.pcm.card ${ALSA_CARD}
+defaults.pcm.device 0
+defaults.ctl.card ${ALSA_CARD}
+EOF
 if command -v amixer >/dev/null 2>&1; then
-    amixer -q sset PCM 100% unmute 2>/dev/null || true
+    amixer -q -c "${ALSA_CARD}" sset PCM 100% unmute 2>/dev/null || true
 fi
 
 # Optional 128 MB LZ4 zram swap safety net (zero SD writes, 0 MB used until needed)

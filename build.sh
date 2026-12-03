@@ -35,8 +35,8 @@ shift || true
 
 case "${CMD}" in
     build)
-        echo "[tiny-openmsx] Configuring tiny_openmsx_rpi02w_defconfig..."
-        run_in_container make -C /opt/buildroot O=/work/output BR2_EXTERNAL=/work/external tiny_openmsx_rpi02w_defconfig
+        echo "[tiny-openmsx] Configuring tiny_openmsx_rpi64_defconfig..."
+        run_in_container make -C /opt/buildroot O=/work/output BR2_EXTERNAL=/work/external tiny_openmsx_rpi64_defconfig
         echo "[tiny-openmsx] Building image with $(nproc) jobs..."
         run_in_container make -C /opt/buildroot O=/work/output -j"$(nproc)" "$@"
         echo "[tiny-openmsx] Build complete: ${ROOT_DIR}/output/images/sdcard.img"

@@ -1,0 +1,240 @@
+diff -ruN a/src/imgui/ImGuiSettings.cc b/src/imgui/ImGuiSettings.cc
+--- a/src/imgui/ImGuiSettings.cc	2026-12-02 23:35:10.027693560 -0300
++++ b/src/imgui/ImGuiSettings.cc	2026-12-02 23:35:19.505229998 -0300
+@@ -487,79 +487,94 @@
+ 				plotter->getPenThicknessSetting().setEnum(static_cast<MSXPlotter::PenThickness>(currentThickness));
+ 			}
+ 		});
+-		im::Menu("Wi-Fi", [&]{
++		im::Menu("Network", [&]{
+ 			if (ImGui::GetTime() - lastWifiStatusTime >= 2.0) {
+ 				refreshWifiStatus();
+ 			}
+-			if (!wifiEnabled) {
+-				ImGui::MenuItem("Status: Disabled", nullptr, false, false);
+-			} else if (!wifiIp.empty()) {
+-				ImGui::MenuItem(tmpStrCat("IP: ", wifiIp).c_str(), nullptr, false, false);
+-			} else {
+-				ImGui::MenuItem(tmpStrCat("Status: ", wifiNetState).c_str(), nullptr, false, false);
++			if (hasEth0) {
++				im::Menu("Ethernet", [&]{
++					if (!ethIp.empty()) {
++						ImGui::MenuItem(tmpStrCat("IP: ", ethIp).c_str(), nullptr, false, false);
++					} else {
++						ImGui::MenuItem("Status: Not connected", nullptr, false, false);
++					}
++				});
+ 			}
+-			ImGui::Separator();
+-			if (wifiEnabled) {
+-				if (ImGui::MenuItem("Disable Wi-Fi")) {
+-					setWifiEnabled(false);
+-				}
+-			} else {
+-				if (ImGui::MenuItem("Enable Wi-Fi")) {
+-					setWifiEnabled(true);
++			im::Menu("Wi-Fi", [&]{
++				if (ImGui::GetTime() - lastWifiStatusTime >= 2.0) {
++					refreshWifiStatus();
++				}
++				if (!wifiEnabled) {
++					ImGui::MenuItem("Status: Disabled", nullptr, false, false);
++				} else if (!wifiIp.empty()) {
++					ImGui::MenuItem(tmpStrCat("IP: ", wifiIp).c_str(), nullptr, false, false);
++				} else {
++					ImGui::MenuItem(tmpStrCat("Status: ", wifiNetState).c_str(), nullptr, false, false);
+ 				}
+-			}
+-			if (ImGui::MenuItem("Configure Wi-Fi...", nullptr, &showWifi, wifiEnabled) && showWifi) {
+-				loadWifiConfig();
+-				refreshWifiStatus();
++				ImGui::Separator();
+ 				if (wifiEnabled) {
+-					startWifiScan();
++					if (ImGui::MenuItem("Disable Wi-Fi")) {
++						setWifiEnabled(false);
++					}
+ 				} else {
+-					wifiNetworks.clear();
+-					wifiScanning = false;
+-					wifiScanMsg = "Wi-Fi is disabled.";
+-				}
+-			}
+-		});
+-		im::Menu("SSH", [&]{
+-			if (ImGui::GetTime() - lastSshStatusTime >= 1.0) {
+-				refreshSshStatus();
+-			}
+-			ImGui::MenuItem(sshEnabled ? "Status: Enabled" : "Status: Disabled", nullptr, false, false);
+-			ImGui::Separator();
+-			if (sshEnabled) {
+-				if (ImGui::MenuItem("Disable SSH")) {
+-					setSshEnabled(false);
++					if (ImGui::MenuItem("Enable Wi-Fi")) {
++						setWifiEnabled(true);
++					}
+ 				}
+-			} else {
+-				if (ImGui::MenuItem("Enable SSH")) {
+-					setSshEnabled(true);
++				if (ImGui::MenuItem("Configure Wi-Fi...", nullptr, &showWifi, wifiEnabled) && showWifi) {
++					loadWifiConfig();
++					refreshWifiStatus();
++					if (wifiEnabled) {
++						startWifiScan();
++					} else {
++						wifiNetworks.clear();
++						wifiScanning = false;
++						wifiScanMsg = "Wi-Fi is disabled.";
++					}
+ 				}
+-			}
+-		});
+-		im::Menu("Windows Share (SMB)", [&]{
+-			if (ImGui::GetTime() - lastSmbStatusTime >= 1.0) {
+-				refreshSmbStatus();
+-			}
+-			ImGui::MenuItem(smbEnabled ? "Status: Enabled" : "Status: Disabled", nullptr, false, false);
+-			if (smbEnabled) {
+-				ImGui::MenuItem("Share: \\\\tiny-openmsx\\msx", nullptr, false, false);
+-			}
++			});
+ 			ImGui::Separator();
+-			if (smbEnabled) {
+-				if (ImGui::MenuItem("Disable Windows Share")) {
+-					setSmbEnabled(false);
++			im::Menu("SSH", [&]{
++				if (ImGui::GetTime() - lastSshStatusTime >= 1.0) {
++					refreshSshStatus();
++				}
++				ImGui::MenuItem(sshEnabled ? "Status: Enabled" : "Status: Disabled", nullptr, false, false);
++				ImGui::Separator();
++				if (sshEnabled) {
++					if (ImGui::MenuItem("Disable SSH")) {
++						setSshEnabled(false);
++					}
++				} else {
++					if (ImGui::MenuItem("Enable SSH")) {
++						setSshEnabled(true);
++					}
+ 				}
+-			} else {
+-				if (ImGui::MenuItem("Enable Windows Share")) {
+-					setSmbEnabled(true);
++			});
++			im::Menu("Windows Share (SMB)", [&]{
++				if (ImGui::GetTime() - lastSmbStatusTime >= 1.0) {
++					refreshSmbStatus();
++				}
++				ImGui::MenuItem(smbEnabled ? "Status: Enabled" : "Status: Disabled", nullptr, false, false);
++				if (smbEnabled) {
++					ImGui::MenuItem("Share: \\\\tiny-openmsx\\msx", nullptr, false, false);
++				}
++				ImGui::Separator();
++				if (smbEnabled) {
++					if (ImGui::MenuItem("Disable Windows Share")) {
++						setSmbEnabled(false);
++					}
++				} else {
++					if (ImGui::MenuItem("Enable Windows Share")) {
++						setSmbEnabled(true);
++					}
+ 				}
++			});
++			if (ImGui::MenuItem("User password...", nullptr, &showSshPassword) && showSshPassword) {
++				wifiSshPassword.clear();
++				sshStatusMsg.clear();
++				sshStatusIsError = false;
+ 			}
+ 		});
+-		if (ImGui::MenuItem("User password...", nullptr, &showSshPassword) && showSshPassword) {
+-			wifiSshPassword.clear();
+-			sshStatusMsg.clear();
+-			sshStatusIsError = false;
+-		}
+ 		ImGui::Separator();
+ 		im::Menu("Advanced", [&]{
+ 			ImGui::TextUnformatted("All settings"sv);
+@@ -2442,36 +2457,50 @@
+ {
+ 	lastWifiStatusTime = ImGui::GetTime();
+ 	wifiIp.clear();
++	ethIp.clear();
++	hasEth0 = false;
+ #ifndef _WIN32
+ 	wifiEnabled = (::access(WIFI_ENABLED_PATH, F_OK) == 0);
+-	if (!wifiEnabled) {
+-		wifiNetState = "Disabled";
+-		return;
+-	}
+ 	struct ifaddrs* ifaddr = nullptr;
+ 	if (::getifaddrs(&ifaddr) != 0 || !ifaddr) {
+-		wifiNetState = "Unavailable";
++		wifiNetState = wifiEnabled ? "Unavailable" : "Disabled";
+ 		return;
+ 	}
+ 
+ 	bool foundWlan0 = false;
+ 	std::string ipStr;
+ 	for (auto* ifa = ifaddr; ifa != nullptr; ifa = ifa->ifa_next) {
+-		if (!ifa->ifa_name || std::string_view(ifa->ifa_name) != "wlan0") {
++		if (!ifa->ifa_name) {
+ 			continue;
+ 		}
+-		foundWlan0 = true;
+-		if (ifa->ifa_addr && ifa->ifa_addr->sa_family == AF_INET) {
+-			char buf[INET_ADDRSTRLEN] = {};
+-			const auto* sa = reinterpret_cast<const struct sockaddr_in*>(ifa->ifa_addr);
+-			if (::inet_ntop(AF_INET, &sa->sin_addr, buf, sizeof(buf))) {
+-				ipStr = buf;
+-				break;
++		std::string_view ifName(ifa->ifa_name);
++		if (ifName == "eth0") {
++			hasEth0 = true;
++			if (ethIp.empty() && ifa->ifa_addr && ifa->ifa_addr->sa_family == AF_INET) {
++				char buf[INET_ADDRSTRLEN] = {};
++				const auto* sa = reinterpret_cast<const struct sockaddr_in*>(ifa->ifa_addr);
++				if (::inet_ntop(AF_INET, &sa->sin_addr, buf, sizeof(buf))) {
++					ethIp = buf;
++				}
++			}
++		} else if (ifName == "wlan0") {
++			foundWlan0 = true;
++			if (ipStr.empty() && ifa->ifa_addr && ifa->ifa_addr->sa_family == AF_INET) {
++				char buf[INET_ADDRSTRLEN] = {};
++				const auto* sa = reinterpret_cast<const struct sockaddr_in*>(ifa->ifa_addr);
++				if (::inet_ntop(AF_INET, &sa->sin_addr, buf, sizeof(buf))) {
++					ipStr = buf;
++				}
+ 			}
+ 		}
+ 	}
+ 	::freeifaddrs(ifaddr);
+ 
++	if (!wifiEnabled) {
++		wifiNetState = "Disabled";
++		return;
++	}
++
+ 	wifiIp = ipStr;
+ 	if (!ipStr.empty()) {
+ 		wifiNetState = strCat("Connected (", ipStr, ')');
+diff -ruN a/src/imgui/ImGuiSettings.hh b/src/imgui/ImGuiSettings.hh
+--- a/src/imgui/ImGuiSettings.hh	2026-12-02 23:35:10.027947024 -0300
++++ b/src/imgui/ImGuiSettings.hh	2026-12-02 23:35:10.026517768 -0300
+@@ -89,6 +89,7 @@
+ 	bool sshEnabled = false;
+ 	bool smbEnabled = false;
+ 	bool wifiScanning = false;
++	bool hasEth0 = false;
+ 	Shortcuts::ID editShortcutId = Shortcuts::ID::INVALID;
+ 
+ 	std::string wifiSsid;
+@@ -97,6 +98,7 @@
+ 	std::string wifiSshPassword;
+ 	std::string wifiStatusMsg;
+ 	std::string sshStatusMsg;
++	std::string ethIp;
+ 	std::string wifiIp;
+ 	std::string wifiNetState;
+ 	std::string wifiScanMsg;

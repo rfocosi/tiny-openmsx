@@ -1,14 +1,29 @@
-start_file=start.elf
-fixup_file=fixup.dat
 arm_64bit=1
 kernel=Image
 
 disable_splash=1
 boot_delay=0
 disable_overscan=1
-
-dtoverlay=vc4-kms-v3d,cma-128
+enable_uart=0
 max_framebuffers=2
+
+[pi02]
+dtoverlay=vc4-kms-v3d,cma-128
 gpu_mem=32
 
-enable_uart=0
+[pi2]
+dtoverlay=vc4-kms-v3d,cma-128
+gpu_mem=32
+
+[pi3]
+dtoverlay=vc4-kms-v3d,cma-128
+gpu_mem=32
+
+[pi4]
+dtoverlay=vc4-kms-v3d,cma-256
+gpu_mem=32
+
+[pi5]
+dtoverlay=vc4-kms-v3d-pi5,cma-256
+
+[all]

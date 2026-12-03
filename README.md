@@ -1,6 +1,6 @@
-# Tiny-openMSX (Raspberry Pi Zero 2W)
+# Tiny-openMSX (Raspberry Pi 64-bit)
 
-A custom, minimal **64-bit (`aarch64`) Buildroot Linux OS** for the **Raspberry Pi Zero 2W** that fast-boots directly into **openMSX 22.0 (MSX2+)** over HDMI (`VC4` KMSDRM + OpenGL ES 2.0) and ALSA HDMI audio, with no desktop environment, no X11, and no systemd.
+A custom, minimal **64-bit (`aarch64`) Buildroot Linux OS** for **64-bit Raspberry Pi boards** (Zero 2 W, Pi 3, Pi 4/400/CM4, and Pi 5/500/CM5) that fast-boots directly into **openMSX 22.0 (MSX2+)** over HDMI (`VC4`/`V3D` KMSDRM + OpenGL ES 2.0) and ALSA HDMI audio (including dual-HDMI auto-routing on Pi 4/5), with no desktop environment, no X11, and no systemd.
 
 ---
 
@@ -14,7 +14,7 @@ A custom, minimal **64-bit (`aarch64`) Buildroot Linux OS** for the **Raspberry 
   - Boots **C-BIOS MSX2+** (`C-BIOS_MSX2+`) out-of-the-box with zero extra files.
   - Override the machine explicitly by writing a machine name (e.g. `C-BIOS_MSX2`) to `config/machine.conf`.
 - **USB Hot-Plug**: USB keyboards, gamepads (including 2.4GHz wireless dongles), and USB flash drives (auto-mounted under `/media/usb/`) work via `mdev`.
-- **Optional Background Wi-Fi + SSH/SFTP**: Starts asynchronously *after* `openMSX` launches (zero boot delay).
+- **Optional Background Wi-Fi, Ethernet & SSH/SFTP**: Ethernet (`eth0`, when present) auto-configures via DHCP in the background, and Wi-Fi starts asynchronously *after* `openMSX` launches (zero boot delay).
 
 ---
 
@@ -26,7 +26,7 @@ Prerequisites: Docker on Linux (`x86_64`).
 ./build.sh
 ```
 
-This builds the `tiny-openmsx-builder` Docker image (Buildroot `2026.02.3` LTS), cross-compiles the kernel, Mesa3D VC4 (`EGL`/`GLES2`/`GBM`), `SDL2` (`KMSDRM`), and `openMSX 22.0`, and writes the flashable image to:
+This builds the `tiny-openmsx-builder` Docker image (Buildroot `2026.02.3` LTS), cross-compiles the kernel, Mesa3D VC4/V3D (`EGL`/`GLES2`/`GBM`), `SDL2` (`KMSDRM`), and `openMSX 22.0`, and writes the flashable universal image to:
 
 ```text
 output/images/sdcard.img
@@ -52,7 +52,7 @@ Other helper commands:
   ```bash
   ./build.sh clean-openmsx && ./build.sh build
   ```
-- **Package option changes** in `external/configs/tiny_openmsx_rpi02w_defconfig` (for example, `wpa_supplicant`):
+- **Package option changes** in `external/configs/tiny_openmsx_rpi64_defconfig` (for example, `wpa_supplicant`):
   ```bash
   ./build.sh make wpa_supplicant-dirclean && ./build.sh build
   ```
@@ -79,7 +79,7 @@ You can also flash `output/images/sdcard.img` using **Raspberry Pi Imager** (*Us
 
 | Partition | Format | Size | Purpose |
 | :--- | :--- | :--- | :--- |
-| `1` (`boot`) | FAT32 | 64 MB | RPi Zero 2W firmware, `config.txt`, `cmdline.txt`, `Image`, DTB/overlays |
+| `1` (`boot`) | FAT32 | 96 MB | RPi 0–5 firmware, `config.txt`, `cmdline.txt`, `Image`, DTBs/overlays |
 | `2` (`rootfs`) | SquashFS (LZ4) | ~55 MB | Read-only Linux root filesystem + `openMSX 22.0` + C-BIOS |
 | `3` (`MSXDATA`) | FAT32 | 256 MB | User data: `roms/`, `disks/`, `saves/`, `config/`, `wifi.conf` |
 

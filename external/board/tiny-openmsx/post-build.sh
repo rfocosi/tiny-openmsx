@@ -7,8 +7,14 @@ BOARD_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # Ensure mount points exist on read-only rootfs
 mkdir -p "${TARGET_DIR}/tiny-openmsx" "${TARGET_DIR}/media/usb" "${TARGET_DIR}/usr/share/tiny-openmsx"
 
-# Install minimal boot splash
+# Ensure minimal boot splash
 install -m 0644 "${BOARD_DIR}/splash.png" "${TARGET_DIR}/usr/share/tiny-openmsx/splash.png"
+
+# Make /etc/asound.conf writable at runtime (via /tmp/asound.conf) for dual-HDMI routing
+if [ -f "${TARGET_DIR}/etc/asound.conf" ] && [ ! -L "${TARGET_DIR}/etc/asound.conf" ]; then
+    cp -a "${TARGET_DIR}/etc/asound.conf" "${TARGET_DIR}/etc/asound.conf.default"
+    ln -sf /tmp/asound.conf "${TARGET_DIR}/etc/asound.conf"
+fi
 
 # Remove slow/blocking SysV init scripts; Tiny-openMSX uses /etc/init.d/rcS directly
 rm -f \

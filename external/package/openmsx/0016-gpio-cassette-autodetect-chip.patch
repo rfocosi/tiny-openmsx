@@ -1,0 +1,58 @@
+--- a/src/cassette/GpioCassette.cc
++++ b/src/cassette/GpioCassette.cc
+@@ -35,12 +35,43 @@
+ 	return 0;
+ }
+ 
++static std::string detectDefaultGpioChip()
++{
++#ifdef __linux__
++	std::string bcmFallback;
++	for (int i = 0; i < 16; ++i) {
++		std::string path = "/dev/gpiochip" + std::to_string(i);
++		int fd = ::open(path.c_str(), O_RDONLY | O_CLOEXEC);
++		if (fd < 0) {
++			continue;
++		}
++		struct gpiochip_info info{};
++		int rc = ::ioctl(fd, GPIO_GET_CHIPINFO_IOCTL, &info);
++		::close(fd);
++		if (rc < 0) {
++			continue;
++		}
++		std::string_view label(info.label, ::strnlen(info.label, sizeof(info.label)));
++		if (label.find("pinctrl-rp1") != std::string_view::npos) {
++			return path;
++		}
++		if (bcmFallback.empty() && label.find("pinctrl-bcm") != std::string_view::npos) {
++			bcmFallback = std::move(path);
++		}
++	}
++	if (!bcmFallback.empty()) {
++		return bcmFallback;
++	}
++#endif
++	return "/dev/gpiochip0";
++}
++
+ GpioCassette::GpioCassette(CommandController& commandController)
+ 	: cliComm(commandController.getCliComm())
+ 	, chipSetting(
+ 		commandController, "cassette-gpio-chip",
+-		"Linux GPIO character device path for 1-bit cassette input",
+-		"/dev/gpiochip0")
++		"Linux GPIO character device path for 1-bit cassette input (or 'auto')",
++		"auto")
+ 	, pinSetting(
+ 		commandController, "cassette-gpio-pin",
+ 		"BCM GPIO line number for 1-bit cassette input (default 17 = Pin 11)",
+@@ -87,6 +118,9 @@
+ 	uiMeasuredHz = 0.0f;
+ 
+ 	activeChip = std::string(chipSetting.getString());
++	if (activeChip.empty() || activeChip == "auto") {
++		activeChip = detectDefaultGpioChip();
++	}
+ 	activePin = pinSetting.getInt();
+ 	lastError.clear();
+ 	stopRequested.store(false, std::memory_order_relaxed);

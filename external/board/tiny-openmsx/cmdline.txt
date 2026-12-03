@@ -1,1 +1,1 @@
-root=/dev/mmcblk0p2 rootfstype=squashfs ro rootwait console=tty3 quiet loglevel=0 logo.nologo vt.global_cursor_default=0 video=HDMI-A-1:1280x720@60
+root=/dev/mmcblk0p2 rootfstype=squashfs ro rootwait console=tty3 quiet loglevel=0 logo.nologo vt.global_cursor_default=0 video=HDMI-A-1:1280x720@60 video=HDMI-A-2:1280x720@60
