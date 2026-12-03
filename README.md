@@ -8,7 +8,7 @@ A custom, minimal **64-bit (`aarch64`) Buildroot Linux OS** for **64-bit Raspber
 
 - **Fast Boot**: Minimal BusyBox `/etc/init.d/rcS` displays a static MSX2+ splash screen (`fbv`) and launches `openMSX` directly.
 - **Read-Only RootFS**: LZ4-compressed **SquashFS** (`~58 MB`), making hard power-offs safe at any time.
-- **Built-in OSD Menu**: Move the mouse to the top of the screen (or press **`Menu`**) to open openMSX 22.0's Dear ImGui menu bar to load `.rom` cartridges, `.dsk` floppies, savestates, and exit cleanly; press **`F10`** to toggle the command console.
+- **Built-in OSD Menu**: Move the mouse to the top of the screen (or press **`Super`/`Win`** or **`Menu`**) to open openMSX 22.0's Dear ImGui menu bar (supports keyboard, mouse, and gamepad navigation) to load `.rom` cartridges, `.dsk` floppies, savestates, and exit cleanly; press **`F10`** to toggle the command console.
 - **Clean Power-Off on Exit**: Exiting `openMSX` syncs the FAT32 data partition and powers off the Raspberry Pi cleanly.
 - **C-BIOS MSX2+**:
   - Boots **C-BIOS MSX2+** (`C-BIOS_MSX2+`) out-of-the-box with zero extra files.
@@ -96,7 +96,7 @@ You can also flash `output/images/sdcard.img` using **Raspberry Pi Imager** (*Us
    - `systemroms/` — Optional real MSX/MSX2/MSX2+/turboR BIOS and extension ROMs
    - `saves/` — Savestates and SRAM saves
 2. **In-Emulator Menu**:
-   - Move the mouse to the top of the screen (or press the **`Menu`** key) to open openMSX's ImGui menu bar (insert cartridges/disks, savestates, settings, or **Exit** to power off).
+   - Move the mouse to the top of the screen (or press **`Super`/`Win`** or the **`Menu`** key) to open openMSX's ImGui menu bar (supports keyboard, mouse, and gamepad navigation to insert cartridges/disks, savestates, settings, or **Exit** to power off).
    - Press **`F10`** to toggle the openMSX command console.
    - *(Note: C-BIOS boots to a static "No cartridge" screen until you insert a `.rom` from the menu.)*
 3. **Networking (Ethernet, Wi-Fi, SSH/SFTP & Windows Share)**:

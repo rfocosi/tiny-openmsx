@@ -1,0 +1,95 @@
+diff -ruN a/src/imgui/ImGuiManager.cc b/src/imgui/ImGuiManager.cc
+--- a/src/imgui/ImGuiManager.cc	2026-12-03 11:06:33.796963852 -0300
++++ b/src/imgui/ImGuiManager.cc	2026-12-03 11:06:46.134410590 -0300
+@@ -399,12 +399,24 @@
+ 			return false;
+ 		}
+ 		const SDL_Event& sdlEvent = evt->getSdlEvent();
++		if (sdlEvent.type == one_of(SDL_KEYDOWN, SDL_KEYUP) &&
++		    sdlEvent.key.keysym.sym == one_of(SDLK_LGUI, SDLK_RGUI)) {
++			if (sdlEvent.type == SDL_KEYDOWN && sdlEvent.key.repeat == 0) {
++				requestToggleMenu = true;
++			}
++			return true; // prevent Super/Win from leaking to MSX
++		}
+ 		ImGui_ImplSDL2_ProcessEvent(&sdlEvent);
+ 		if ((io.WantCaptureMouse &&
+ 		     sdlEvent.type == one_of(SDL_MOUSEMOTION, SDL_MOUSEWHEEL,
+ 		                             SDL_MOUSEBUTTONDOWN, SDL_MOUSEBUTTONUP)) ||
+ 		    (io.WantCaptureKeyboard &&
+-		     sdlEvent.type == one_of(SDL_KEYDOWN, SDL_KEYUP, SDL_TEXTINPUT))) {
++		     sdlEvent.type == one_of(SDL_KEYDOWN, SDL_KEYUP, SDL_TEXTINPUT)) ||
++		    (guiActive &&
++		     sdlEvent.type == one_of(SDL_JOYAXISMOTION, SDL_JOYBALLMOTION,
++		                             SDL_JOYHATMOTION, SDL_JOYBUTTONDOWN,
++		                             SDL_JOYBUTTONUP, SDL_CONTROLLERAXISMOTION,
++		                             SDL_CONTROLLERBUTTONDOWN, SDL_CONTROLLERBUTTONUP))) {
+ 			return true; // block event for lower priority listeners
+ 		}
+ 	} else {
+@@ -541,10 +553,41 @@
+ 			});
+ 		});
+ 	} else {
++		bool focusMenuNow = false;
++		bool closedMenuNow = false;
++		if (requestToggleMenu) {
++			requestToggleMenu = false;
++			if (!guiActive) {
++				focusMenuNow = true;
++				menuAlpha = 1.0f;
++				ImGui::SetNextFrameWantCaptureKeyboard(true);
++				ImGui::SetNextFrameWantCaptureMouse(true);
++				if (ImGuiWindow* menuWin = ImGui::FindWindowByName("##MainMenuBar")) {
++					ImGui::FocusWindow(menuWin);
++					ImGuiContext& g = *ImGui::GetCurrentContext();
++					g.NavLayer = ImGuiNavLayer_Menu;
++					ImGui::NavInitWindow(menuWin, true);
++					g.NavCursorVisible = true;
++					g.NavHighlightItemUnderNav = true;
++				} else {
++					ImGui::SetWindowFocus("##MainMenuBar");
++				}
++			} else {
++				closedMenuNow = true;
++				ImGui::SetWindowFocus("MSX Display Area");
++				if (menuFade) menuAlpha = 0.0f;
++			}
++		}
+ 		bool imGuiActive = !msxDisplayAreaFocused &&
+ 		                  (ImGui::IsWindowHovered(ImGuiHoveredFlags_AnyWindow) ||
+ 		                   ImGui::IsWindowFocused(ImGuiHoveredFlags_AnyWindow));
+-		bool active = imGuiActive || hoverMenuBar();
++		bool active = !closedMenuNow && (focusMenuNow || imGuiActive || hoverMenuBar());
++		ImGuiIO& io = ImGui::GetIO();
++		if (active) {
++			io.ConfigFlags |= ImGuiConfigFlags_NavEnableGamepad;
++		} else {
++			io.ConfigFlags &= ~ImGuiConfigFlags_NavEnableGamepad;
++		}
+ 		if (active != guiActive) {
+ 			guiActive = active;
+ 			auto& eventDistributor = reactor.getEventDistributor();
+diff -ruN a/src/imgui/ImGuiManager.hh b/src/imgui/ImGuiManager.hh
+--- a/src/imgui/ImGuiManager.hh	2026-12-03 11:06:33.797082640 -0300
++++ b/src/imgui/ImGuiManager.hh	2026-12-03 11:06:33.795526317 -0300
+@@ -219,6 +219,7 @@
+ 	bool handleDropped = false;
+ 	bool openInsertedInfo = false;
+ 	bool guiActive = false;
++	bool requestToggleMenu = false;
+ 
+ 	EmuTime prevBoardTime = EmuTime::zero();
+ 	float speedDrawTimeOut = 0.0f;
+diff -ruN a/src/main.cc b/src/main.cc
+--- a/src/main.cc	2026-12-03 11:06:33.797147250 -0300
++++ b/src/main.cc	2026-12-03 11:06:33.795571630 -0300
+@@ -44,7 +44,7 @@
+ static void initializeSDL()
+ {
+ 	int flags = 0;
+-	flags |= SDL_INIT_JOYSTICK;
++	flags |= SDL_INIT_JOYSTICK | SDL_INIT_GAMECONTROLLER;
+ #ifndef NDEBUG
+ 	flags |= SDL_INIT_NOPARACHUTE;
+ #endif
