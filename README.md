@@ -83,7 +83,7 @@ You can also flash `output/images/sdcard.img` using **Raspberry Pi Imager** (*Us
 | `2` (`rootfs`) | SquashFS (LZ4) | ~55 MB | Read-only Linux root filesystem + `openMSX 22.0` + C-BIOS |
 | `3` (`MSXDATA`) | FAT32 | 256 MB | User data: `roms/`, `disks/`, `saves/`, `config/`, `wifi.conf` |
 
-*(You can expand the `MSXDATA` partition on your PC using GParted / Disks if you need more than 256 MB for disk images.)*
+*(On Raspberry Pi, `MSXDATA` automatically expands on first boot to fill the rest of your microSD card, up to the 2 TB FAT32 limit.)*
 
 ---
 

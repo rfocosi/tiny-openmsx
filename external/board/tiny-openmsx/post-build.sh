@@ -30,6 +30,7 @@ rm -f \
 # Ensure executable permissions on our scripts
 chmod +x "${TARGET_DIR}/etc/init.d/rcS" \
          "${TARGET_DIR}/usr/bin/tiny-openmsx-launch" \
+         "${TARGET_DIR}/usr/libexec/expand-msxdata.sh" \
          "${TARGET_DIR}/usr/libexec/tiny-openmsx-net.sh" \
          "${TARGET_DIR}/usr/libexec/usb-automount.sh" \
          "${TARGET_DIR}/usr/libexec/usb-audio-init.sh"
