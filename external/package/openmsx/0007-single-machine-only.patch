@@ -1,0 +1,36 @@
+--- a/src/imgui/ImGuiMachine.cc
++++ b/src/imgui/ImGuiMachine.cc
+@@ -1007,21 +1007,6 @@
+ 			}
+ 			simpleToolTip("Replace the current machine with the selected machine. "
+ 					"Alternatively you can also double click in the list above (in addition that also closes this window).");
+-			ImGui::SameLine(0.0f, 10.0f);
+-			if (ImGui::Button("New machine instance")) {
+-				std::string script = strCat(
+-					"set id [create_machine]\n"
+-					"set err [catch {${id}::load_machine ", newMachineConfig, "} error_result]\n"
+-					"if {$err} {\n"
+-					"    delete_machine $id\n"
+-					"    error \"Error activating new machine: $error_result\"\n"
+-					"} else {\n"
+-					"    activate_machine $id\n"
+-					"}\n");
+-				manager.executeDelayed(TclObject(script));
+-			}
+-			simpleToolTip("Create a new machine instance (next to the current machine). "
+-					"Later you can switch between the different instances (like different tabs in a web browser).");
+ 		});
+ 	});
+ }
+--- a/src/Reactor.cc
++++ b/src/Reactor.cc
+@@ -921,6 +921,9 @@
+ void CreateMachineCommand::execute(std::span<const TclObject> tokens, TclObject& result)
+ {
+ 	checkNumArgs(tokens, 1, Prefix{1}, nullptr);
++	if (!reactor.boards.empty()) {
++		throw CommandException("Only one running machine is allowed on this system.");
++	}
+ 	auto newBoard = reactor.createEmptyMotherBoard();
+ 	result = newBoard->getMachineID();
+ 	reactor.boards.push_back(std::move(newBoard));

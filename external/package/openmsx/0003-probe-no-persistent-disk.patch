@@ -1,0 +1,114 @@
+--- a/src/MSXMotherBoard.hh
++++ b/src/MSXMotherBoard.hh
+@@ -181,6 +181,8 @@
+ 	[[nodiscard]] Reactor& getReactor() { return reactor; }
+ 	[[nodiscard]] VideoSourceSetting& getVideoSource() { return videoSourceSetting; }
+ 	[[nodiscard]] BooleanSetting& suppressMessages() { return suppressMessagesSetting; }
++	void setProbing(bool enable) { probing = enable; }
++	[[nodiscard]] bool isProbing() const { return probing; }
+ 
+ 	// convenience methods
+ 	[[nodiscard]] CommandController& getCommandController();
+@@ -350,6 +352,7 @@
+ 	bool powered = false;
+ 	bool active = false;
+ 	bool fastForwarding = false;
++	bool probing = false;
+ };
+ SERIALIZE_CLASS_VERSION(MSXMotherBoard, 5);
+ 
+--- a/src/file/FileContext.hh
++++ b/src/file/FileContext.hh
+@@ -32,6 +32,7 @@
+ };
+ 
+ [[nodiscard]] FileContext configFileContext(std::string_view path, std::string_view hwDescr, std::string_view userName);
++[[nodiscard]] FileContext probeFileContext(std::string_view path);
+ [[nodiscard]] FileContext userDataFileContext(std::string_view subdir);
+ [[nodiscard]] FileContext userFileContext(std::string_view savePath);
+ [[nodiscard]] const FileContext& userFileContext();
+--- a/src/file/FileContext.cc
++++ b/src/file/FileContext.cc
+@@ -154,6 +154,12 @@
+ 	return { { backSubstSymbols(path) },
+ 	         { strCat(USER_OPENMSX, "/persistent/", hwDescr, '/', userName) } };
+ }
++
++FileContext probeFileContext(std::string_view path)
++{
++	return { { backSubstSymbols(path) },
++	         { FileOperations::getTempDir() + "/openmsx-probe" } };
++}
+ 
+ const FileContext& systemFileContext()
+ {
+--- a/src/config/HardwareConfig.cc
++++ b/src/config/HardwareConfig.cc
+@@ -278,6 +278,10 @@
+ 	assert(!userName.empty());
+ 	const auto& dirname = FileOperations::getDirName(filename);
+-	setFileContext(configFileContext(dirname, hwName, userName));
++	if (motherBoard.isProbing()) {
++		setFileContext(probeFileContext(dirname));
++	} else {
++		setFileContext(configFileContext(dirname, hwName, userName));
++	}
+ }
+ 
+ void HardwareConfig::parseSlots()
+--- a/src/ide/HD.cc
++++ b/src/ide/HD.cc
+@@ -60,7 +60,7 @@
+ 
+ 	file = File(filename.getResolved(), mode);
+ 	filesize = file.getSize();
+-	if (mode == File::OpenMode::CREATE && filesize == 0) {
++	if (mode == File::OpenMode::CREATE && filesize == 0 && !motherBoard.isProbing()) {
+ 		// OK, the file was just newly created. Now make sure the file
+ 		// is of the right (default) size
+ 		file.truncate(size_t(config.getChildDataAsInt("size", 0)) * 1024 * 1024);
+--- a/src/imgui/ImGuiMachine.cc
++++ b/src/imgui/ImGuiMachine.cc
+@@ -1169,6 +1176,7 @@
+ 				if (!currentInfo) return;
+ 
+ 				MSXMotherBoard mb(reactor);
++				mb.setProbing(true);
+ 				mb.getMSXCliComm().setSuppressMessages(true);
+ 				mb.loadMachine(configName);
+ 				//assert(currentInfo->testResult->empty());
+--- a/src/imgui/ImGuiMedia.cc
++++ b/src/imgui/ImGuiMedia.cc
+@@ -303,6 +303,7 @@
+ 			try {
+ 				std::optional<MSXMotherBoard> mb;
+ 				mb.emplace(reactor);
++				mb->setProbing(true);
+ 				// Non C-BIOS machine (see below) might e.g.
+ 				// generate warnings about conflicting IO ports.
+ 				mb->getMSXCliComm().setSuppressMessages(true);
+@@ -314,21 +315,24 @@
+ 					try {
+ 						if (const auto* current = reactor.getMotherBoard()) {
+ 							mb.emplace(reactor); // need to recreate the motherboard
++							mb->setProbing(true);
+ 							mb->getMSXCliComm().setSuppressMessages(true);
+ 							mb->loadMachine(std::string(current->getMachineName()));
+ 						} else {
+ 							throw e1;
+ 						}
+ 					} catch (MSXException&) {
+ 						// if this also fails, then prefer the original error
+ 						throw e1;
+ 					}
+ 				}
+ 				auto ext = mb->loadExtension(info.configName, "any");
+ 				mb->insertExtension(info.configName, std::move(ext));
+ 				assert(info.testResult->empty());
+ 			} catch (MSXException& e) {
+ 				info.testResult = e.getMessage(); // error
++			} catch (const std::exception& e) {
++				info.testResult = strCat("std::exception: ", e.what()); // error
+ 			}
+ 		});
+ 	}

@@ -1,0 +1,456 @@
+diff -ruN a/src/imgui/ImGuiSettings.cc b/src/imgui/ImGuiSettings.cc
+--- a/src/imgui/ImGuiSettings.cc	2026-12-01 13:55:07.220611094 -0300
++++ b/src/imgui/ImGuiSettings.cc	2026-12-01 13:55:41.557504596 -0300
+@@ -62,14 +62,62 @@
+ #include <SDL.h>
+ 
+ #include <algorithm>
++#include <cctype>
++#include <cfloat>
++#include <fstream>
+ #include <functional>
+ #include <optional>
+ #include <utility>
+ 
++#ifndef _WIN32
++#include <arpa/inet.h>
++#include <fcntl.h>
++#include <ifaddrs.h>
++#include <netinet/in.h>
++#include <sys/stat.h>
++#include <unistd.h>
++#endif
++
+ using namespace std::literals;
+ 
+ namespace openmsx {
+ 
++namespace {
++
++constexpr const char* WIFI_CONF_PATH = "/tiny-openmsx/wifi.conf";
++constexpr const char* NET_CMD_FIFO_PATH = "/run/tiny-openmsx-net/cmd.fifo";
++constexpr const char* WIFI_STATUS_PATH = "/run/tiny-openmsx-net/status";
++constexpr const char* SSH_PASS_TMP_PATH = "/run/tiny-openmsx-net/ssh-pass.tmp";
++
++std::string sanitizeSingleLine(std::string s)
++{
++	std::erase(s, '\r');
++	std::erase(s, '\n');
++	return s;
++}
++
++bool sendNetDaemonCmd(const char* cmd)
++{
++#ifndef _WIN32
++	if (!cmd || !*cmd) {
++		return false;
++	}
++	int fd = ::open(NET_CMD_FIFO_PATH, O_WRONLY | O_NONBLOCK);
++	if (fd < 0) {
++		return false;
++	}
++	std::string msg = std::string(cmd) + '\n';
++	const ssize_t n = ::write(fd, msg.data(), msg.size());
++	::close(fd);
++	return n == static_cast<ssize_t>(msg.size());
++#else
++	(void)cmd;
++	return false;
++#endif
++}
++
++} // namespace
++
+ ImGuiSettings::ImGuiSettings(ImGuiManager& manager_)
+ 	: ImGuiPart(manager_)
+ 	, saveLayout("layout", ".ini", "layouts")
+@@ -433,6 +481,26 @@
+ 				plotter->getPenThicknessSetting().setEnum(static_cast<MSXPlotter::PenThickness>(currentThickness));
+ 			}
+ 		});
++		im::Menu("Wi-Fi", [&]{
++			if (ImGui::GetTime() - lastWifiStatusTime >= 2.0) {
++				refreshWifiStatus();
++			}
++			if (!wifiIp.empty()) {
++				ImGui::MenuItem(tmpStrCat("IP: ", wifiIp).c_str(), nullptr, false, false);
++			} else {
++				ImGui::MenuItem(tmpStrCat("Status: ", wifiNetState).c_str(), nullptr, false, false);
++			}
++			ImGui::Separator();
++			if (ImGui::MenuItem("Configure Wi-Fi...", nullptr, &showWifi) && showWifi) {
++				loadWifiConfig();
++				refreshWifiStatus();
++			}
++		});
++		if (ImGui::MenuItem("SSH password...", nullptr, &showSshPassword) && showSshPassword) {
++			wifiSshPassword.clear();
++			sshStatusMsg.clear();
++			sshStatusIsError = false;
++		}
+ 		ImGui::Separator();
+ 		im::Menu("Advanced", [&]{
+ 			ImGui::TextUnformatted("All settings"sv);
+@@ -2084,8 +2152,11 @@
+ 		deinitListener();
+ 	}
+ 	if (showCalibrateJoystick) paintCalibrate(joystickManager);
++	if (wifiConnecting) pollWifiConnectStatus();
+ 	if (showFont) paintFont();
+ 	if (showShortcut) paintShortcut();
++	if (showWifi) paintWifi();
++	if (showSshPassword) paintSshPassword();
+ }
+ 
+ std::span<const ImGuiSettings::FontInfo> ImGuiSettings::getAvailableFonts()
+@@ -2229,4 +2300,305 @@
+ 	}
+ }
+ 
++void ImGuiSettings::loadWifiConfig()
++{
++	wifiSsid.clear();
++	wifiPsk.clear();
++	wifiCountry = "US";
++	wifiStatusMsg.clear();
++	wifiStatusIsError = false;
++	wifiConfigExists = false;
++
++	std::ifstream in(WIFI_CONF_PATH);
++	if (!in.is_open()) {
++		return;
++	}
++	wifiConfigExists = true;
++
++	std::string line;
++	while (std::getline(in, line)) {
++		if (!line.empty() && line.back() == '\r') {
++			line.pop_back();
++		}
++		if (line.empty() || line[0] == '#') {
++			continue;
++		}
++		auto eq = line.find('=');
++		if (eq == std::string::npos) {
++			continue;
++		}
++		auto key = line.substr(0, eq);
++		auto val = line.substr(eq + 1);
++		if (key == "SSID") {
++			wifiSsid = val;
++		} else if (key == "PSK") {
++			wifiPsk = val;
++		} else if (key == "COUNTRY" && !val.empty()) {
++			wifiCountry = val;
++		}
++	}
++}
++
++bool ImGuiSettings::saveWifiConfig()
++{
++	wifiSsid = sanitizeSingleLine(std::move(wifiSsid));
++	wifiPsk = sanitizeSingleLine(std::move(wifiPsk));
++	wifiCountry = sanitizeSingleLine(std::move(wifiCountry));
++
++	for (char& c : wifiCountry) {
++		c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
++	}
++	if (wifiCountry.empty()) {
++		wifiCountry = "US";
++	}
++
++	std::ofstream out(WIFI_CONF_PATH, std::ios::trunc);
++	if (!out.is_open()) {
++		wifiStatusMsg = "Error: failed to write /tiny-openmsx/wifi.conf";
++		wifiStatusIsError = true;
++		return false;
++	}
++
++	out << "# Tiny-openMSX Wi-Fi configuration\n"
++	    << "SSID=" << wifiSsid << '\n'
++	    << "PSK=" << wifiPsk << '\n'
++	    << "COUNTRY=" << wifiCountry << '\n';
++	out.close();
++
++	if (!out) {
++		wifiStatusMsg = "Error: failed to write /tiny-openmsx/wifi.conf";
++		wifiStatusIsError = true;
++		return false;
++	}
++
++#ifndef _WIN32
++	::sync();
++#endif
++	wifiConfigExists = true;
++	wifiStatusIsError = false;
++	return true;
++}
++
++void ImGuiSettings::refreshWifiStatus()
++{
++	lastWifiStatusTime = ImGui::GetTime();
++	wifiIp.clear();
++#ifndef _WIN32
++	struct ifaddrs* ifaddr = nullptr;
++	if (::getifaddrs(&ifaddr) != 0 || !ifaddr) {
++		wifiNetState = "Unavailable";
++		return;
++	}
++
++	bool foundWlan0 = false;
++	std::string ipStr;
++	for (auto* ifa = ifaddr; ifa != nullptr; ifa = ifa->ifa_next) {
++		if (!ifa->ifa_name || std::string_view(ifa->ifa_name) != "wlan0") {
++			continue;
++		}
++		foundWlan0 = true;
++		if (ifa->ifa_addr && ifa->ifa_addr->sa_family == AF_INET) {
++			char buf[INET_ADDRSTRLEN] = {};
++			const auto* sa = reinterpret_cast<const struct sockaddr_in*>(ifa->ifa_addr);
++			if (::inet_ntop(AF_INET, &sa->sin_addr, buf, sizeof(buf))) {
++				ipStr = buf;
++				break;
++			}
++		}
++	}
++	::freeifaddrs(ifaddr);
++
++	wifiIp = ipStr;
++	if (!ipStr.empty()) {
++		wifiNetState = strCat("Connected (", ipStr, ')');
++	} else if (foundWlan0) {
++		wifiNetState = "Not connected";
++	} else {
++		wifiNetState = "No wlan0 interface";
++	}
++#else
++	wifiNetState = "Not supported";
++#endif
++}
++
++void ImGuiSettings::pollWifiConnectStatus()
++{
++	if (ImGui::GetTime() - lastWifiPollTime < 0.5) {
++		return;
++	}
++	lastWifiPollTime = ImGui::GetTime();
++
++	std::ifstream in(WIFI_STATUS_PATH);
++	std::string line;
++	if (in.is_open() && std::getline(in, line)) {
++		if (!line.empty() && line.back() == '\r') {
++			line.pop_back();
++		}
++		if (line.starts_with("connected:")) {
++			wifiIp = line.substr(10);
++			wifiNetState = strCat("Connected (", wifiIp, ')');
++			wifiConnecting = false;
++			wifiStatusIsError = false;
++			wifiStatusMsg = strCat("Connected successfully! IP: ", wifiIp);
++			return;
++		}
++		if (line.starts_with("failed:")) {
++			auto reason = line.substr(7);
++			wifiConnecting = false;
++			wifiStatusIsError = true;
++			wifiStatusMsg = strCat("Connection failed: ", reason);
++			refreshWifiStatus();
++			return;
++		}
++	}
++
++	if (ImGui::GetTime() - wifiConnectStartTime >= 30.0) {
++		wifiConnecting = false;
++		wifiStatusIsError = true;
++		wifiStatusMsg = "Connection timed out. Check SSID/password.";
++		refreshWifiStatus();
++	}
++}
++
++void ImGuiSettings::paintWifi()
++{
++	if (!wifiConnecting && ImGui::GetTime() - lastWifiStatusTime >= 2.0) {
++		refreshWifiStatus();
++	}
++
++	ImGui::SetNextWindowSizeConstraints({360.0f, 0.0f}, {FLT_MAX, FLT_MAX});
++	im::Window("Wi-Fi Configuration", &showWifi, ImGuiWindowFlags_AlwaysAutoResize, [&]{
++		ImGui::Text("Config file: %s", WIFI_CONF_PATH);
++		ImGui::Text("Status: %s", wifiNetState.c_str());
++		ImGui::SameLine();
++		if (ImGui::SmallButton("Refresh")) {
++			refreshWifiStatus();
++		}
++
++		ImGui::Separator();
++
++		const ImGuiInputTextFlags passFlags = showWifiPassword
++			? ImGuiInputTextFlags_None
++			: ImGuiInputTextFlags_Password;
++
++		ImGui::InputText("SSID", &wifiSsid);
++		ImGui::InputText("Password", &wifiPsk, passFlags);
++		HelpMarker("Leave empty for an open Wi-Fi network.");
++		ImGui::InputText("Country", &wifiCountry);
++		HelpMarker("2-letter regulatory country code (e.g. US, BR, GB, JP).");
++		ImGui::Checkbox("Show password", &showWifiPassword);
++
++		ImGui::Separator();
++
++		im::Disabled(wifiSsid.empty() || wifiConnecting, [&]{
++			if (ImGui::Button("Save")) {
++				if (saveWifiConfig()) {
++					wifiStatusMsg = "Saved /tiny-openmsx/wifi.conf.";
++				}
++			}
++			ImGui::SameLine();
++			if (ImGui::Button("Save & Connect")) {
++				if (saveWifiConfig()) {
++#ifndef _WIN32
++					::unlink(WIFI_STATUS_PATH);
++#endif
++					if (sendNetDaemonCmd("connect")) {
++						wifiConnecting = true;
++						wifiConnectStartTime = ImGui::GetTime();
++						lastWifiPollTime = -10.0;
++						wifiStatusIsError = false;
++						wifiStatusMsg = strCat("Connecting to ", wifiSsid, "...");
++					} else {
++						wifiConnecting = false;
++						wifiStatusIsError = true;
++						wifiStatusMsg = "Error: network daemon not running.";
++					}
++				}
++			}
++		});
++		ImGui::SameLine();
++		im::Disabled(!wifiConfigExists || wifiConnecting, [&]{
++			if (ImGui::Button("Disable Wi-Fi")) {
++#ifndef _WIN32
++				::unlink(WIFI_CONF_PATH);
++				::unlink(WIFI_STATUS_PATH);
++				::sync();
++#endif
++				wifiConfigExists = false;
++				wifiSsid.clear();
++				wifiPsk.clear();
++				wifiCountry = "US";
++				sendNetDaemonCmd("stop");
++				wifiStatusMsg = "Wi-Fi disabled (/tiny-openmsx/wifi.conf removed).";
++				wifiStatusIsError = false;
++				refreshWifiStatus();
++			}
++		});
++
++		if (!wifiStatusMsg.empty()) {
++			if (wifiConnecting) {
++				ImGui::TextColored({1.0f, 0.85f, 0.3f, 1.0f}, "%s", wifiStatusMsg.c_str());
++			} else if (wifiStatusIsError) {
++				ImGui::TextColored({1.0f, 0.4f, 0.4f, 1.0f}, "%s", wifiStatusMsg.c_str());
++			} else {
++				ImGui::TextColored({0.4f, 0.95f, 0.4f, 1.0f}, "%s", wifiStatusMsg.c_str());
++			}
++		}
++	});
++}
++
++void ImGuiSettings::paintSshPassword()
++{
++	ImGui::SetNextWindowSizeConstraints({340.0f, 0.0f}, {FLT_MAX, FLT_MAX});
++	im::Window("SSH Password", &showSshPassword, ImGuiWindowFlags_AlwaysAutoResize, [&]{
++		ImGui::TextUnformatted("Set 'tiny' user password for SSH/SFTP access."sv);
++		ImGui::Separator();
++
++		const ImGuiInputTextFlags passFlags = showSshPasswordText
++			? ImGuiInputTextFlags_None
++			: ImGuiInputTextFlags_Password;
++
++		ImGui::InputText("SSH password", &wifiSshPassword, passFlags);
++		ImGui::Checkbox("Show password", &showSshPasswordText);
++
++		ImGui::Separator();
++
++		im::Disabled(wifiSshPassword.empty(), [&]{
++			if (ImGui::Button("Apply")) {
++				auto pass = sanitizeSingleLine(std::move(wifiSshPassword));
++				wifiSshPassword.clear();
++				bool ok = false;
++				if (!pass.empty()) {
++					std::ofstream out(SSH_PASS_TMP_PATH, std::ios::trunc);
++					if (out.is_open()) {
++						out << pass << '\n';
++						out.close();
++						ok = static_cast<bool>(out);
++					}
++#ifndef _WIN32
++					if (ok) {
++						::chmod(SSH_PASS_TMP_PATH, 0600);
++					}
++#endif
++				}
++				if (ok && sendNetDaemonCmd("set-ssh-password")) {
++					sshStatusIsError = false;
++					sshStatusMsg = "SSH password applied.";
++				} else {
++					sshStatusIsError = true;
++					sshStatusMsg = "Error: failed to apply SSH password.";
++				}
++			}
++		});
++
++		if (!sshStatusMsg.empty()) {
++			if (sshStatusIsError) {
++				ImGui::TextColored({1.0f, 0.4f, 0.4f, 1.0f}, "%s", sshStatusMsg.c_str());
++			} else {
++				ImGui::TextColored({0.4f, 0.95f, 0.4f, 1.0f}, "%s", sshStatusMsg.c_str());
++			}
++		}
++	});
++}
++
+ } // namespace openmsx
+diff -ruN a/src/imgui/ImGuiSettings.hh b/src/imgui/ImGuiSettings.hh
+--- a/src/imgui/ImGuiSettings.hh	2026-12-01 13:55:07.220405571 -0300
++++ b/src/imgui/ImGuiSettings.hh	2026-12-01 13:55:07.222149806 -0300
+@@ -45,6 +45,12 @@
+ 	void paintFont();
+ 	void paintShortcut();
+ 	void paintEditShortcut();
++	void paintWifi();
++	void paintSshPassword();
++	void loadWifiConfig();
++	bool saveWifiConfig();
++	void refreshWifiStatus();
++	void pollWifiConnectStatus();
+ 
+ 	struct FontInfo {
+ 		std::string filename;
+@@ -57,8 +63,28 @@
+ 	bool showConfigureJoystick = false;
+ 	bool showFont = false;
+ 	bool showShortcut = false;
++	bool showWifi = false;
++	bool showSshPassword = false;
++	bool showWifiPassword = false;
++	bool showSshPasswordText = false;
++	bool wifiConfigExists = false;
++	bool wifiConnecting = false;
++	bool wifiStatusIsError = false;
++	bool sshStatusIsError = false;
+ 	Shortcuts::ID editShortcutId = Shortcuts::ID::INVALID;
+ 
++	std::string wifiSsid;
++	std::string wifiPsk;
++	std::string wifiCountry = "US";
++	std::string wifiSshPassword;
++	std::string wifiStatusMsg;
++	std::string sshStatusMsg;
++	std::string wifiIp;
++	std::string wifiNetState;
++	double lastWifiStatusTime = -10.0;
++	double wifiConnectStartTime = 0.0;
++	double lastWifiPollTime = -10.0;
++
+ 	unsigned joystick = 0;
+ 	unsigned addPopupForKey = unsigned(-1);
+ 	unsigned removePopupForKey = unsigned(-1);

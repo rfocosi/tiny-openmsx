@@ -1,0 +1,228 @@
+diff -ruN a/src/imgui/ImGuiSettings.cc b/src/imgui/ImGuiSettings.cc
+--- a/src/imgui/ImGuiSettings.cc	2026-12-02 13:43:20.078373059 -0300
++++ b/src/imgui/ImGuiSettings.cc	2026-12-02 13:43:32.551909794 -0300
+@@ -88,6 +88,8 @@
+ constexpr const char* NET_CMD_FIFO_PATH = "/run/tiny-openmsx-net/cmd.fifo";
+ constexpr const char* WIFI_STATUS_PATH = "/run/tiny-openmsx-net/status";
+ constexpr const char* SSH_PASS_TMP_PATH = "/run/tiny-openmsx-net/ssh-pass.tmp";
++constexpr const char* WIFI_ENABLED_PATH = "/tiny-openmsx/config/wifi/enabled";
++constexpr const char* SSH_ENABLED_PATH = "/tiny-openmsx/config/ssh/enabled";
+ 
+ std::string sanitizeSingleLine(std::string s)
+ {
+@@ -485,22 +487,49 @@
+ 			if (ImGui::GetTime() - lastWifiStatusTime >= 2.0) {
+ 				refreshWifiStatus();
+ 			}
+-			if (!wifiIp.empty()) {
++			if (!wifiEnabled) {
++				ImGui::MenuItem("Status: Disabled", nullptr, false, false);
++			} else if (!wifiIp.empty()) {
+ 				ImGui::MenuItem(tmpStrCat("IP: ", wifiIp).c_str(), nullptr, false, false);
+ 			} else {
+ 				ImGui::MenuItem(tmpStrCat("Status: ", wifiNetState).c_str(), nullptr, false, false);
+ 			}
+ 			ImGui::Separator();
++			if (wifiEnabled) {
++				if (ImGui::MenuItem("Disable Wi-Fi")) {
++					setWifiEnabled(false);
++				}
++			} else {
++				if (ImGui::MenuItem("Enable Wi-Fi")) {
++					setWifiEnabled(true);
++				}
++			}
+ 			if (ImGui::MenuItem("Configure Wi-Fi...", nullptr, &showWifi) && showWifi) {
+ 				loadWifiConfig();
+ 				refreshWifiStatus();
+ 			}
+ 		});
+-		if (ImGui::MenuItem("SSH password...", nullptr, &showSshPassword) && showSshPassword) {
+-			wifiSshPassword.clear();
+-			sshStatusMsg.clear();
+-			sshStatusIsError = false;
+-		}
++		im::Menu("SSH", [&]{
++			if (ImGui::GetTime() - lastSshStatusTime >= 1.0) {
++				refreshSshStatus();
++			}
++			ImGui::MenuItem(sshEnabled ? "Status: Enabled" : "Status: Disabled", nullptr, false, false);
++			ImGui::Separator();
++			if (sshEnabled) {
++				if (ImGui::MenuItem("Disable SSH")) {
++					setSshEnabled(false);
++				}
++			} else {
++				if (ImGui::MenuItem("Enable SSH")) {
++					setSshEnabled(true);
++				}
++			}
++			if (ImGui::MenuItem("SSH password...", nullptr, &showSshPassword) && showSshPassword) {
++				wifiSshPassword.clear();
++				sshStatusMsg.clear();
++				sshStatusIsError = false;
++			}
++		});
+ 		ImGui::Separator();
+ 		im::Menu("Advanced", [&]{
+ 			ImGui::TextUnformatted("All settings"sv);
+@@ -2384,6 +2413,11 @@
+ 	lastWifiStatusTime = ImGui::GetTime();
+ 	wifiIp.clear();
+ #ifndef _WIN32
++	wifiEnabled = (::access(WIFI_ENABLED_PATH, F_OK) == 0);
++	if (!wifiEnabled) {
++		wifiNetState = "Disabled";
++		return;
++	}
+ 	struct ifaddrs* ifaddr = nullptr;
+ 	if (::getifaddrs(&ifaddr) != 0 || !ifaddr) {
+ 		wifiNetState = "Unavailable";
+@@ -2491,17 +2525,19 @@
+ 		ImGui::Separator();
+ 
+ 		im::Disabled(wifiSsid.empty() || wifiConnecting, [&]{
+-			if (ImGui::Button("Save")) {
+-				if (saveWifiConfig()) {
+-					wifiStatusMsg = "Saved /tiny-openmsx/wifi.conf.";
+-				}
+-			}
+-			ImGui::SameLine();
+-			if (ImGui::Button("Save & Connect")) {
++			if (ImGui::Button("Connect")) {
+ 				if (saveWifiConfig()) {
+ #ifndef _WIN32
++					::mkdir("/tiny-openmsx/config", 0755);
++					::mkdir("/tiny-openmsx/config/wifi", 0755);
++					{
++						std::ofstream flagOut(WIFI_ENABLED_PATH, std::ios::trunc);
++						flagOut.close();
++					}
+ 					::unlink(WIFI_STATUS_PATH);
++					::sync();
+ #endif
++					wifiEnabled = true;
+ 					if (sendNetDaemonCmd("connect")) {
+ 						wifiConnecting = true;
+ 						wifiConnectStartTime = ImGui::GetTime();
+@@ -2516,24 +2552,6 @@
+ 				}
+ 			}
+ 		});
+-		ImGui::SameLine();
+-		im::Disabled(!wifiConfigExists || wifiConnecting, [&]{
+-			if (ImGui::Button("Disable Wi-Fi")) {
+-#ifndef _WIN32
+-				::unlink(WIFI_CONF_PATH);
+-				::unlink(WIFI_STATUS_PATH);
+-				::sync();
+-#endif
+-				wifiConfigExists = false;
+-				wifiSsid.clear();
+-				wifiPsk.clear();
+-				wifiCountry = "US";
+-				sendNetDaemonCmd("stop");
+-				wifiStatusMsg = "Wi-Fi disabled (/tiny-openmsx/wifi.conf removed).";
+-				wifiStatusIsError = false;
+-				refreshWifiStatus();
+-			}
+-		});
+ 
+ 		if (!wifiStatusMsg.empty()) {
+ 			if (wifiConnecting) {
+@@ -2601,4 +2619,65 @@
+ 	});
+ }
+ 
++void ImGuiSettings::setWifiEnabled(bool enable)
++{
++#ifndef _WIN32
++	if (enable) {
++		::mkdir("/tiny-openmsx/config", 0755);
++		::mkdir("/tiny-openmsx/config/wifi", 0755);
++		std::ofstream out(WIFI_ENABLED_PATH, std::ios::trunc);
++		out.close();
++		::sync();
++		sendNetDaemonCmd("enable-wifi");
++		wifiEnabled = true;
++		refreshWifiStatus();
++	} else {
++		::unlink(WIFI_ENABLED_PATH);
++		::unlink(WIFI_STATUS_PATH);
++		::sync();
++		sendNetDaemonCmd("disable-wifi");
++		wifiConnecting = false;
++		wifiEnabled = false;
++		wifiIp.clear();
++		wifiNetState = "Disabled";
++		lastWifiStatusTime = ImGui::GetTime();
++	}
++#else
++	(void)enable;
++	wifiEnabled = false;
++#endif
++}
++
++void ImGuiSettings::refreshSshStatus()
++{
++	lastSshStatusTime = ImGui::GetTime();
++#ifndef _WIN32
++	sshEnabled = (::access(SSH_ENABLED_PATH, F_OK) == 0);
++#else
++	sshEnabled = false;
++#endif
++}
++
++void ImGuiSettings::setSshEnabled(bool enable)
++{
++#ifndef _WIN32
++	if (enable) {
++		::mkdir("/tiny-openmsx/config", 0755);
++		::mkdir("/tiny-openmsx/config/ssh", 0755);
++		std::ofstream out(SSH_ENABLED_PATH, std::ios::trunc);
++		out.close();
++		::sync();
++		sendNetDaemonCmd("enable-ssh");
++	} else {
++		::unlink(SSH_ENABLED_PATH);
++		::sync();
++		sendNetDaemonCmd("disable-ssh");
++	}
++#else
++	(void)enable;
++#endif
++	sshEnabled = enable;
++	lastSshStatusTime = ImGui::GetTime();
++}
++
+ } // namespace openmsx
+diff -ruN a/src/imgui/ImGuiSettings.hh b/src/imgui/ImGuiSettings.hh
+--- a/src/imgui/ImGuiSettings.hh	2026-12-02 13:43:20.078622311 -0300
++++ b/src/imgui/ImGuiSettings.hh	2026-12-02 13:43:20.076438093 -0300
+@@ -51,6 +51,9 @@
+ 	bool saveWifiConfig();
+ 	void refreshWifiStatus();
+ 	void pollWifiConnectStatus();
++	void setWifiEnabled(bool enable);
++	void refreshSshStatus();
++	void setSshEnabled(bool enable);
+ 
+ 	struct FontInfo {
+ 		std::string filename;
+@@ -71,6 +74,8 @@
+ 	bool wifiConnecting = false;
+ 	bool wifiStatusIsError = false;
+ 	bool sshStatusIsError = false;
++	bool wifiEnabled = false;
++	bool sshEnabled = false;
+ 	Shortcuts::ID editShortcutId = Shortcuts::ID::INVALID;
+ 
+ 	std::string wifiSsid;
+@@ -84,6 +89,7 @@
+ 	double lastWifiStatusTime = -10.0;
+ 	double wifiConnectStartTime = 0.0;
+ 	double lastWifiPollTime = -10.0;
++	double lastSshStatusTime = -10.0;
+ 
+ 	unsigned joystick = 0;
+ 	unsigned addPopupForKey = unsigned(-1);

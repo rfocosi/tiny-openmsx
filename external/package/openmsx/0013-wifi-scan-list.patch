@@ -1,0 +1,241 @@
+diff -ruN a/src/imgui/ImGuiSettings.cc b/src/imgui/ImGuiSettings.cc
+--- a/src/imgui/ImGuiSettings.cc	2026-12-02 17:11:24.345173668 -0300
++++ b/src/imgui/ImGuiSettings.cc	2026-12-02 17:11:35.079286819 -0300
+@@ -64,6 +64,7 @@
+ #include <algorithm>
+ #include <cctype>
+ #include <cfloat>
++#include <charconv>
+ #include <fstream>
+ #include <functional>
+ #include <optional>
+@@ -91,6 +92,8 @@
+ constexpr const char* WIFI_ENABLED_PATH = "/tiny-openmsx/config/wifi/enabled";
+ constexpr const char* SSH_ENABLED_PATH = "/tiny-openmsx/config/ssh/enabled";
+ constexpr const char* SMB_ENABLED_PATH = "/tiny-openmsx/config/smb/enabled";
++constexpr const char* WIFI_SCAN_LIST_PATH = "/run/tiny-openmsx-net/scan.list";
++constexpr const char* WIFI_SCAN_STATE_PATH = "/run/tiny-openmsx-net/scan.state";
+ 
+ std::string sanitizeSingleLine(std::string s)
+ {
+@@ -505,9 +508,16 @@
+ 					setWifiEnabled(true);
+ 				}
+ 			}
+-			if (ImGui::MenuItem("Configure Wi-Fi...", nullptr, &showWifi) && showWifi) {
++			if (ImGui::MenuItem("Configure Wi-Fi...", nullptr, &showWifi, wifiEnabled) && showWifi) {
+ 				loadWifiConfig();
+ 				refreshWifiStatus();
++				if (wifiEnabled) {
++					startWifiScan();
++				} else {
++					wifiNetworks.clear();
++					wifiScanning = false;
++					wifiScanMsg = "Wi-Fi is disabled.";
++				}
+ 			}
+ 		});
+ 		im::Menu("SSH", [&]{
+@@ -2519,6 +2529,9 @@
+ 	if (!wifiConnecting && ImGui::GetTime() - lastWifiStatusTime >= 2.0) {
+ 		refreshWifiStatus();
+ 	}
++	if (wifiScanning) {
++		pollWifiScanStatus();
++	}
+ 
+ 	ImGui::SetNextWindowSizeConstraints({360.0f, 0.0f}, {FLT_MAX, FLT_MAX});
+ 	im::Window("Wi-Fi Configuration", &showWifi, ImGuiWindowFlags_AlwaysAutoResize, [&]{
+@@ -2531,6 +2544,35 @@
+ 
+ 		ImGui::Separator();
+ 
++		ImGui::TextUnformatted("Available networks (strongest first):"sv);
++		ImGui::SameLine();
++		im::Disabled(!wifiEnabled || wifiScanning || wifiConnecting, [&]{
++			if (ImGui::SmallButton(wifiScanning ? "Scanning..." : "Scan")) {
++				startWifiScan();
++			}
++		});
++		im::Child("wifi_networks", {340.0f, 130.0f}, ImGuiChildFlags_Borders, [&]{
++			if (!wifiEnabled) {
++				ImGui::TextDisabled("Wi-Fi is disabled. Enable Wi-Fi to scan.");
++			} else if (wifiNetworks.empty()) {
++				if (wifiScanning) {
++					ImGui::TextDisabled("Scanning for Wi-Fi networks...");
++				} else if (!wifiScanMsg.empty()) {
++					ImGui::TextDisabled("%s", wifiScanMsg.c_str());
++				} else {
++					ImGui::TextDisabled("No Wi-Fi networks found. Click Scan.");
++				}
++			} else {
++				for (const auto& net : wifiNetworks) {
++					const bool selected = (net.ssid == wifiSsid);
++					auto label = tmpStrCat(net.ssid, "  (", net.signalDbm, " dBm, ", net.security, ")##wifi_", net.ssid);
++					if (ImGui::Selectable(label.c_str(), selected)) {
++						wifiSsid = net.ssid;
++					}
++				}
++			}
++		});
++
+ 		const ImGuiInputTextFlags passFlags = showWifiPassword
+ 			? ImGuiInputTextFlags_None
+ 			: ImGuiInputTextFlags_Password;
+@@ -2658,6 +2700,10 @@
+ 		sendNetDaemonCmd("disable-wifi");
+ 		wifiConnecting = false;
+ 		wifiEnabled = false;
++		showWifi = false;
++		wifiScanning = false;
++		wifiNetworks.clear();
++		wifiScanMsg = "Wi-Fi is disabled.";
+ 		wifiIp.clear();
+ 		wifiNetState = "Disabled";
+ 		lastWifiStatusTime = ImGui::GetTime();
+@@ -2732,4 +2778,102 @@
+ 	lastSmbStatusTime = ImGui::GetTime();
+ }
+ 
++void ImGuiSettings::startWifiScan()
++{
++	if (!wifiEnabled) {
++		wifiNetworks.clear();
++		wifiScanning = false;
++		wifiScanMsg = "Wi-Fi is disabled.";
++		return;
++	}
++#ifndef _WIN32
++	::unlink(WIFI_SCAN_STATE_PATH);
++#endif
++	if (sendNetDaemonCmd("scan-wifi")) {
++		wifiScanning = true;
++		wifiScanStartTime = ImGui::GetTime();
++		lastWifiScanPollTime = -10.0;
++		wifiScanMsg = "Scanning...";
++	} else {
++		wifiScanning = false;
++		wifiScanMsg = "Network daemon not running.";
++	}
++}
++
++void ImGuiSettings::pollWifiScanStatus()
++{
++	if (ImGui::GetTime() - lastWifiScanPollTime < 0.5) {
++		return;
++	}
++	lastWifiScanPollTime = ImGui::GetTime();
++
++	std::ifstream in(WIFI_SCAN_STATE_PATH);
++	std::string line;
++	if (in.is_open() && std::getline(in, line)) {
++		if (!line.empty() && line.back() == '\r') {
++			line.pop_back();
++		}
++		if (line == "done") {
++			wifiScanning = false;
++			loadWifiScanResults();
++			return;
++		}
++		if (line.starts_with("failed:")) {
++			wifiScanning = false;
++			wifiScanMsg = line.substr(7);
++			wifiNetworks.clear();
++			return;
++		}
++	}
++
++	if (ImGui::GetTime() - wifiScanStartTime >= 15.0) {
++		wifiScanning = false;
++		wifiScanMsg = "Wi-Fi scan timed out.";
++	}
++}
++
++void ImGuiSettings::loadWifiScanResults()
++{
++	wifiNetworks.clear();
++	std::ifstream in(WIFI_SCAN_LIST_PATH);
++	if (!in.is_open()) {
++		wifiScanMsg = "No scan results.";
++		return;
++	}
++
++	std::string line;
++	while (std::getline(in, line)) {
++		if (!line.empty() && line.back() == '\r') {
++			line.pop_back();
++		}
++		const auto t1 = line.find('\t');
++		if (t1 == std::string::npos) continue;
++		const auto t2 = line.find('\t', t1 + 1);
++		if (t2 == std::string::npos) continue;
++
++		int sig = -100;
++		const auto* first = line.data();
++		const auto* last = first + t1;
++		auto [ptr, ec] = std::from_chars(first, last, sig);
++		if (ec != std::errc{}) continue;
++
++		auto sec = line.substr(t1 + 1, t2 - t1 - 1);
++		auto ssid = line.substr(t2 + 1);
++		if (ssid.empty()) continue;
++
++		wifiNetworks.push_back(WifiNetwork{
++			.ssid = std::move(ssid),
++			.security = std::move(sec),
++			.signalDbm = sig,
++		});
++	}
++
++	std::ranges::sort(wifiNetworks, std::greater{}, &WifiNetwork::signalDbm);
++	if (wifiNetworks.empty()) {
++		wifiScanMsg = "No Wi-Fi networks found.";
++	} else {
++		wifiScanMsg.clear();
++	}
++}
++
+ } // namespace openmsx
+diff -ruN a/src/imgui/ImGuiSettings.hh b/src/imgui/ImGuiSettings.hh
+--- a/src/imgui/ImGuiSettings.hh	2026-12-02 17:11:24.346008667 -0300
++++ b/src/imgui/ImGuiSettings.hh	2026-12-02 17:11:24.342350705 -0300
+@@ -56,6 +56,15 @@
+ 	void setSshEnabled(bool enable);
+ 	void refreshSmbStatus();
+ 	void setSmbEnabled(bool enable);
++	void startWifiScan();
++	void pollWifiScanStatus();
++	void loadWifiScanResults();
++
++	struct WifiNetwork {
++		std::string ssid;
++		std::string security;
++		int signalDbm = -100;
++	};
+ 
+ 	struct FontInfo {
+ 		std::string filename;
+@@ -79,6 +88,7 @@
+ 	bool wifiEnabled = false;
+ 	bool sshEnabled = false;
+ 	bool smbEnabled = false;
++	bool wifiScanning = false;
+ 	Shortcuts::ID editShortcutId = Shortcuts::ID::INVALID;
+ 
+ 	std::string wifiSsid;
+@@ -89,11 +99,15 @@
+ 	std::string sshStatusMsg;
+ 	std::string wifiIp;
+ 	std::string wifiNetState;
++	std::string wifiScanMsg;
++	std::vector<WifiNetwork> wifiNetworks;
+ 	double lastWifiStatusTime = -10.0;
+ 	double wifiConnectStartTime = 0.0;
+ 	double lastWifiPollTime = -10.0;
+ 	double lastSshStatusTime = -10.0;
+ 	double lastSmbStatusTime = -10.0;
++	double wifiScanStartTime = 0.0;
++	double lastWifiScanPollTime = -10.0;
+ 
+ 	unsigned joystick = 0;
+ 	unsigned addPopupForKey = unsigned(-1);

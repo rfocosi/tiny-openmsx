@@ -1,0 +1,33 @@
+--- a/src/imgui/ImGuiMachine.cc
++++ b/src/imgui/ImGuiMachine.cc
+@@ -60,13 +60,14 @@
+ 			im::Disabled(previewSetup.fullName.empty(), [&] {
+ 				if (ImGui::Button("Load")) {
+ 					manager.executeDelayed([this] {
+ 						try {
++							previewSetup.motherBoard.reset();
+ 							auto& reactor = manager.getReactor();
+ 							reactor.switchMachineFromSetup(previewSetup.fullName);
+ 						} catch (MSXException& e) {
+ 							// this will be very rare, don't bother showing the error
+ 							previewSetup.lastExceptionMessage = e.getMessage();
+ 						}
+ 					});
+ 				}
+ 			});
+@@ -100,12 +101,13 @@
+ 	setupFileList.doubleClickAction = [&](const FileListWidget::Entry& entry) {
+ 		// only execute if there was no error when previewing this entry (if we did)
+ 		if (entry.fullName == previewSetup.fullName && !previewSetup.lastExceptionMessage.empty()) return;
+-		manager.executeDelayed([&entry = entry, &manager = manager] {
++		manager.executeDelayed([this, fullName = entry.fullName] {
+ 			try {
+-				manager.getReactor().switchMachineFromSetup(entry.fullName);
++				previewSetup.motherBoard.reset();
++				manager.getReactor().switchMachineFromSetup(fullName);
+ 			} catch (MSXException&) {
+ 				// this will be very rare, don't bother showing the error
+ 			}
+ 
+ 		});
+ 	};

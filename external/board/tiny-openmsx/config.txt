@@ -1,0 +1,14 @@
+start_file=start.elf
+fixup_file=fixup.dat
+arm_64bit=1
+kernel=Image
+
+disable_splash=1
+boot_delay=0
+disable_overscan=1
+
+dtoverlay=vc4-kms-v3d,cma-128
+max_framebuffers=2
+gpu_mem=32
+
+enable_uart=0

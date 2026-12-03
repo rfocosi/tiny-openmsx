@@ -1,0 +1,2 @@
+KERNEL=="sd[a-z][0-9]*", SUBSYSTEM=="block", ACTION=="add", RUN+="/usr/libexec/usb-automount.sh add %k"
+KERNEL=="sd[a-z][0-9]*", SUBSYSTEM=="block", ACTION=="remove", RUN+="/usr/libexec/usb-automount.sh remove %k"

@@ -1,0 +1,6 @@
+output/
+output-qemu/
+dl/
+*.img
+.cache/
+local/

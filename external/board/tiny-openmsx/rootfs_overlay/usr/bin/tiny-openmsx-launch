@@ -1,0 +1,99 @@
+#!/bin/sh
+set -u
+
+# Ensure MSXDATA directory structure exists
+mkdir -p /tiny-openmsx/roms /tiny-openmsx/disks /tiny-openmsx/systemroms \
+         /tiny-openmsx/saves/savestates /tiny-openmsx/saves/persistent /tiny-openmsx/saves/screenshots \
+         /tiny-openmsx/saves/replays /tiny-openmsx/config/openmsx/setups
+
+# Hybrid MSX2+ BIOS auto-detection (used as initial default_machine on first boot)
+AUTO_MACHINE="C-BIOS_MSX2+"
+find_rom() {
+    find /tiny-openmsx/systemroms -maxdepth 2 -iname "$1" 2>/dev/null | head -n 1
+}
+if [ -n "$(find_rom 'fs-a1wsx_basic-bios2p.rom')" ]; then
+    AUTO_MACHINE="Panasonic_FS-A1WSX"
+elif [ -n "$(find_rom 'fs-a1wx_basic-bios2p.rom')" ]; then
+    AUTO_MACHINE="Panasonic_FS-A1WX"
+elif [ -n "$(find_rom 'hb-f1xv_basic-bios2p.rom')" ]; then
+    AUTO_MACHINE="Sony_HB-F1XV"
+elif [ -n "$(find_rom 'hb-f1xdj_basic-bios2p.rom')" ]; then
+    AUTO_MACHINE="Sony_HB-F1XDJ"
+fi
+
+# Default openMSX settings.xml on first boot (fullscreen KMSDRM, GLES2, low-latency ALSA)
+SETTINGS_DST="/tiny-openmsx/config/openmsx/settings.xml"
+if [ ! -f "${SETTINGS_DST}" ]; then
+    cat > "${SETTINGS_DST}" <<EOF
+<!DOCTYPE settings SYSTEM 'settings.dtd'>
+<settings>
+  <settings>
+    <setting id="fullscreen">true</setting>
+    <setting id="renderer">SDLGL-PP</setting>
+    <setting id="scale_algorithm">simple</setting>
+    <setting id="scale_factor">2</setting>
+    <setting id="vsync">true</setting>
+    <setting id="sound_driver">sdl</setting>
+    <setting id="samples">512</setting>
+    <setting id="maxframeskip">2</setting>
+    <setting id="default_machine">${AUTO_MACHINE}</setting>
+  </settings>
+</settings>
+EOF
+fi
+
+# Default imgui.ini on first boot (disable Quick Setup Editor popup at startup)
+IMGUI_INI_DST="/tiny-openmsx/config/openmsx/imgui.ini"
+if [ ! -f "${IMGUI_INI_DST}" ]; then
+    cat > "${IMGUI_INI_DST}" <<'EOF'
+[openmsx][machine]
+showQuickSetupEditor=0
+EOF
+fi
+
+# FAT32 cannot store Unix symlinks; build openMSX user dir on tmpfs
+USER_DIR="/tmp/openmsx-user"
+mkdir -p "${USER_DIR}/share" "${USER_DIR}/.openMSX" "${USER_DIR}/.cache" "${USER_DIR}/run"
+chmod 700 "${USER_DIR}/run"
+ln -sfn /tiny-openmsx/systemroms "${USER_DIR}/share/systemroms"
+ln -sfn "${SETTINGS_DST}" "${USER_DIR}/share/settings.xml"
+ln -sfn "${IMGUI_INI_DST}" "${USER_DIR}/share/imgui.ini"
+ln -sfn /tiny-openmsx/config/openmsx/filecache "${USER_DIR}/share/.filecache"
+ln -sfn "${USER_DIR}/share" "${USER_DIR}/.openMSX/share"
+ln -sfn /tiny-openmsx/config/openmsx/setups "${USER_DIR}/.openMSX/setups"
+ln -sfn /tiny-openmsx/saves/savestates "${USER_DIR}/.openMSX/savestates"
+ln -sfn /tiny-openmsx/saves/persistent "${USER_DIR}/.openMSX/persistent"
+ln -sfn /tiny-openmsx/saves/screenshots "${USER_DIR}/.openMSX/screenshots"
+ln -sfn /tiny-openmsx/saves/replays "${USER_DIR}/.openMSX/replays"
+ln -sfn /tiny-openmsx/roms "${USER_DIR}/roms"
+ln -sfn /tiny-openmsx/disks "${USER_DIR}/disks"
+
+export HOME="/tiny-openmsx"
+export XDG_CACHE_HOME="${USER_DIR}/.cache"
+export XDG_RUNTIME_DIR="${USER_DIR}/run"
+export OPENMSX_HOME="${USER_DIR}/.openMSX"
+export OPENMSX_USER_DATA="${USER_DIR}/share"
+export OPENMSX_SYSTEM_DATA="/usr/share/openmsx"
+export SDL_VIDEODRIVER="kmsdrm"
+export SDL_AUDIODRIVER="alsa"
+export SDL_MOUSE_NORMAL_SPEED_SCALE="1.5"
+
+if [ -s /tiny-openmsx/config/setup.conf ]; then
+    SETUP="$(head -n 1 /tiny-openmsx/config/setup.conf | tr -d '\r\n')"
+    SETUP="${SETUP%.oms}"
+    if [ -n "${SETUP}" ] && [ -f "/tiny-openmsx/config/openmsx/setups/${SETUP}.oms" ]; then
+        echo "[tiny-openmsx] Starting openMSX (setup.conf=${SETUP})" > /tmp/openmsx.log
+        exec /usr/bin/openmsx -setup "${SETUP}" >> /tmp/openmsx.log 2>&1
+    else
+        echo "[tiny-openmsx] Warning: setup.conf='${SETUP}' not found in /tiny-openmsx/config/openmsx/setups/" > /tmp/openmsx.log
+    fi
+fi
+
+if [ -s /tiny-openmsx/config/machine.conf ]; then
+    MACHINE="$(head -n 1 /tiny-openmsx/config/machine.conf | tr -d '\r\n')"
+    echo "[tiny-openmsx] Starting openMSX (machine.conf=${MACHINE})" > /tmp/openmsx.log
+    exec /usr/bin/openmsx -machine "${MACHINE}" >> /tmp/openmsx.log 2>&1
+else
+    echo "[tiny-openmsx] Starting openMSX (default setup/machine from settings.xml)" >> /tmp/openmsx.log
+    exec /usr/bin/openmsx >> /tmp/openmsx.log 2>&1
+fi

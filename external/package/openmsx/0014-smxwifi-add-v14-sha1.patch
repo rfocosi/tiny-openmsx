@@ -1,0 +1,10 @@
+--- a/share/extensions/smxwifi.xml
++++ b/share/extensions/smxwifi.xml
+@@ -18,6 +18,7 @@
+           <rom>
+             <filename>ESPUNAPI_IO.rom</filename>
+             <sha1>8EF4C1777DB8A913FA4694204228C4AF44077FFE</sha1>
++            <sha1>d753165733c09245b7339a753d4559c03775d368</sha1>
+           </rom>
+         </SMXWiFi>
+       </secondary>

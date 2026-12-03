@@ -1,0 +1,2 @@
+- -1 input -1 - - - - -
+tiny 1000 tiny 1000 =msx2plus /tiny-openmsx /bin/sh video,audio,input Tiny-openMSX user

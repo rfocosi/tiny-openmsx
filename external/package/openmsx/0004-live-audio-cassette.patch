@@ -1,0 +1,688 @@
+diff --git a/src/cassette/AudioInCassette.hh b/src/cassette/AudioInCassette.hh
+new file mode 100644
+index 0000000..1111111
+--- /dev/null
++++ b/src/cassette/AudioInCassette.hh
+@@ -0,0 +1,127 @@
++#ifndef AUDIOINCASSETTE_HH
++#define AUDIOINCASSETTE_HH
++
++#include "CassetteDevice.hh"
++#include "BooleanSetting.hh"
++#include "EmuTime.hh"
++#include "ImGuiPluggable.hh"
++#include "IntegerSetting.hh"
++#include "Observer.hh"
++#include "SDLSurfacePtr.hh"
++#include "StringSetting.hh"
++#include "zstring_view.hh"
++
++#include <SDL.h>
++
++#include <atomic>
++#include <chrono>
++#include <cstdint>
++#include <optional>
++#include <string>
++#include <vector>
++
++namespace openmsx {
++
++class CliComm;
++class CommandController;
++
++/**
++ * Live host audio input pluggable for the MSX cassette port.
++ * Captures mono PCM via SDL2 (ALSA) from a USB sound card or line-in,
++ * strips DC offset with a high-pass filter, and feeds a lock-free SPSC
++ * ring buffer synchronized to emulated time (EmuTime) so real cassette
++ * tapes can be loaded with CLOAD / BLOAD "CAS:",R.
++ */
++class AudioInCassette final : public CassetteDevice, public ImGuiPluggable,
++                              private Observer<Setting>
++{
++public:
++	explicit AudioInCassette(CommandController& commandController);
++	~AudioInCassette() override;
++
++	// CassetteDevice
++	void setMotor(bool status, EmuTime time) override;
++	int16_t readSample(EmuTime time) override;
++	void setSignal(bool output, EmuTime time) override;
++
++	// Pluggable
++	[[nodiscard]] zstring_view getName() const override;
++	[[nodiscard]] zstring_view getDescription() const override;
++	void plugHelper(Connector& connector, EmuTime time) override;
++	void unplugHelper(EmuTime time) override;
++
++	// ImGuiPluggable
++	void handleImGuiExtraMenuItems() override;
++
++	template<typename Archive>
++	void serialize(Archive& ar, unsigned version);
++
++private:
++	static constexpr size_t RING_CAPACITY = 1048576; // power of 2 (~21.8 s @ 48 kHz)
++	static constexpr size_t RING_MASK     = RING_CAPACITY - 1;
++	static constexpr size_t TARGET_FILL   = 24000;   // ~500 ms cushion @ 48 kHz
++
++	static void captureCallbackHelper(void* userdata, uint8_t* stream, int len);
++	void captureCallback(const int16_t* samples, size_t count);
++
++	bool ensureAudioInit();
++	void refreshDevices();
++	[[nodiscard]] std::optional<std::string> selectDeviceName();
++	void openCapture();
++	void closeCapture();
++
++	// Observer<Setting>
++	void update(const Setting& setting) noexcept override;
++
++private:
++	CliComm& cliComm;
++	StringSetting deviceSetting;
++	IntegerSetting thresholdSetting;
++	BooleanSetting invertSetting;
++
++	std::optional<SDLSubSystemInitializer<SDL_INIT_AUDIO>> audioInit;
++	SDL_AudioDeviceID captureDevice = 0;
++	unsigned sampleRate = 48000;
++	std::string activeDeviceName;
++	std::string lastError;
++	std::vector<std::string> devices;
++	bool devicesInitialized = false;
++
++	// Lock-free SPSC ring buffer (capture thread writes, emulation thread reads)
++	std::vector<int16_t> ring;
++	std::atomic<uint64_t> writePos{0};
++	uint64_t readPos = 0;
++
++	// DC-blocking high-pass filter state (audio capture thread only)
++	float dcPrevIn  = 0.0f;
++	float dcPrevOut = 0.0f;
++
++	// Emulated-time synchronization state (emulation thread only)
++	EmuTime lastTime = EmuTime::zero();
++	bool haveLastTime = false;
++	bool primed = false;
++	double silentSec = 0.0;
++	double sampleFrac = 0.0;
++	bool lastBit = false;
++	bool motorOn = false;
++
++	// Cached settings for zero-overhead hot path in readSample()
++	std::atomic<int>  cachedThreshold{0};
++	std::atomic<bool> cachedInvert{false};
++
++	// Live VU meter & buffer health diagnostics
++	std::atomic<float> latestPeak{0.0f};
++	std::atomic<bool>  recentClip{false};
++	std::chrono::steady_clock::time_point lastCbTime{};
++	bool haveLastCbTime = false;
++	std::atomic<uint32_t> alsaDropCount{0};
++	uint32_t underrunCount = 0;
++	uint32_t overrunCount  = 0;
++	uint32_t lastBufMs     = 0;
++	float uiPeak = 0.0f;
++	int uiClipHold = 0;
++};
++
++} // namespace openmsx
++
++#endif
+diff --git a/src/cassette/AudioInCassette.cc b/src/cassette/AudioInCassette.cc
+new file mode 100644
+index 0000000..1111111
+--- /dev/null
++++ b/src/cassette/AudioInCassette.cc
+@@ -0,0 +1,516 @@
++#include "AudioInCassette.hh"
++
++#include "CliComm.hh"
++#include "CommandController.hh"
++#include "ImGuiCpp.hh"
++#include "ImGuiUtils.hh"
++#include "InitException.hh"
++#include "Math.hh"
++#include "serialize.hh"
++
++#include <imgui.h>
++
++#include <algorithm>
++#include <array>
++#include <cctype>
++#include <cmath>
++#include <cstdio>
++#include <string_view>
++
++namespace openmsx {
++
++static bool containsCaseInsensitive(std::string_view haystack, std::string_view needle)
++{
++	if (needle.empty()) return true;
++	auto it = std::search(
++		haystack.begin(), haystack.end(),
++		needle.begin(), needle.end(),
++		[](unsigned char a, unsigned char b) {
++			return std::tolower(a) == std::tolower(b);
++		});
++	return it != haystack.end();
++}
++
++AudioInCassette::AudioInCassette(CommandController& commandController)
++	: cliComm(commandController.getCliComm())
++	, deviceSetting(
++		commandController, "cassette-audioin-device",
++		"Audio capture device for live cassette input (empty = auto)",
++		"")
++	, thresholdSetting(
++		commandController, "cassette-audioin-threshold",
++		"Schmitt trigger hysteresis threshold for live cassette input (0-8000)",
++		0, 0, 8000)
++	, invertSetting(
++		commandController, "cassette-audioin-invert",
++		"Invert audio phase for live cassette input",
++		false)
++{
++	cachedThreshold.store(thresholdSetting.getInt(), std::memory_order_relaxed);
++	cachedInvert.store(invertSetting.getBoolean(), std::memory_order_relaxed);
++
++	deviceSetting.attach(*this);
++	thresholdSetting.attach(*this);
++	invertSetting.attach(*this);
++}
++
++AudioInCassette::~AudioInCassette()
++{
++	closeCapture();
++	invertSetting.detach(*this);
++	thresholdSetting.detach(*this);
++	deviceSetting.detach(*this);
++}
++
++bool AudioInCassette::ensureAudioInit()
++{
++	if (audioInit) return true;
++	try {
++		audioInit.emplace();
++		return true;
++	} catch (const InitException& e) {
++		lastError = e.getMessage();
++		return false;
++	}
++}
++
++void AudioInCassette::refreshDevices()
++{
++	devices.clear();
++	if (!ensureAudioInit()) return;
++
++	int count = SDL_GetNumAudioDevices(SDL_TRUE);
++	for (int i = 0; i < count; ++i) {
++		if (const char* name = SDL_GetAudioDeviceName(i, SDL_TRUE)) {
++			devices.emplace_back(name);
++		}
++	}
++	devicesInitialized = true;
++}
++
++std::optional<std::string> AudioInCassette::selectDeviceName()
++{
++	refreshDevices();
++
++	auto configured = deviceSetting.getString();
++	if (!configured.empty()) {
++		return std::string(configured);
++	}
++
++	// Auto mode: prefer USB audio capture devices first (e.g. USB PnP Sound Device)
++	for (const auto& dev : devices) {
++		if (containsCaseInsensitive(dev, "usb")) {
++			return dev;
++		}
++	}
++	if (!devices.empty()) {
++		return devices.front();
++	}
++	return std::nullopt;
++}
++
++void AudioInCassette::openCapture()
++{
++	closeCapture();
++
++	if (!ensureAudioInit()) {
++		cliComm.printWarning("Live cassette audio-in: ", lastError);
++		return;
++	}
++
++	if (ring.size() != RING_CAPACITY) {
++		ring.assign(RING_CAPACITY, 0);
++	}
++
++	auto chosen = selectDeviceName();
++
++	SDL_AudioSpec desired{};
++	desired.freq     = 48000;
++	desired.format   = AUDIO_S16SYS;
++	desired.channels = 1;
++	desired.samples  = 1024; // ~21.3 ms/period @ 48 kHz (~42.6 ms 2-period ALSA buffer)
++	desired.callback = captureCallbackHelper;
++	desired.userdata = this;
++
++	SDL_AudioSpec obtained{};
++	const char* devPtr = chosen ? chosen->c_str() : nullptr;
++	captureDevice = SDL_OpenAudioDevice(
++		devPtr, SDL_TRUE, &desired, &obtained,
++		SDL_AUDIO_ALLOW_FREQUENCY_CHANGE);
++
++	if (!captureDevice && chosen) {
++		// Retry with SDL default capture device if named device wasn't ready
++		captureDevice = SDL_OpenAudioDevice(
++			nullptr, SDL_TRUE, &desired, &obtained,
++			SDL_AUDIO_ALLOW_FREQUENCY_CHANGE);
++		if (captureDevice) {
++			chosen = std::nullopt;
++		}
++	}
++
++	if (!captureDevice) {
++		lastError = SDL_GetError();
++		activeDeviceName.clear();
++		cliComm.printWarning("Live cassette audio-in: unable to open capture device: ", lastError);
++		return;
++	}
++
++	sampleRate    = (obtained.freq > 0) ? unsigned(obtained.freq) : 48000u;
++	writePos.store(0, std::memory_order_relaxed);
++	readPos       = 0;
++	dcPrevIn      = 0.0f;
++	dcPrevOut     = 0.0f;
++	haveLastTime  = false;
++	primed        = false;
++	silentSec     = 0.0;
++	sampleFrac    = 0.0;
++	lastBit       = false;
++	underrunCount = 0;
++	overrunCount  = 0;
++	lastBufMs     = 0;
++	haveLastCbTime = false;
++	alsaDropCount.store(0, std::memory_order_relaxed);
++	latestPeak.store(0.0f, std::memory_order_relaxed);
++	recentClip.store(false, std::memory_order_relaxed);
++	activeDeviceName = chosen ? *chosen : std::string("Default capture");
++	lastError.clear();
++
++	SDL_PauseAudioDevice(captureDevice, 0);
++}
++
++void AudioInCassette::closeCapture()
++{
++	if (captureDevice) {
++		SDL_CloseAudioDevice(captureDevice);
++		captureDevice = 0;
++	}
++	activeDeviceName.clear();
++	latestPeak.store(0.0f, std::memory_order_relaxed);
++}
++
++void AudioInCassette::captureCallbackHelper(void* userdata, uint8_t* stream, int len)
++{
++	if (len <= 0) return;
++	auto* self = static_cast<AudioInCassette*>(userdata);
++	self->captureCallback(
++		reinterpret_cast<const int16_t*>(stream),
++		size_t(len) / sizeof(int16_t));
++}
++
++void AudioInCassette::captureCallback(const int16_t* samples, size_t count)
++{
++	auto now = std::chrono::steady_clock::now();
++	if (haveLastCbTime && sampleRate > 0) {
++		auto elapsedMs = std::chrono::duration_cast<std::chrono::milliseconds>(now - lastCbTime).count();
++		auto expectedMaxMs = static_cast<long long>((count * 2500) / sampleRate);
++		if (elapsedMs > expectedMaxMs) {
++			alsaDropCount.fetch_add(1, std::memory_order_relaxed);
++		}
++	}
++	lastCbTime = now;
++	haveLastCbTime = true;
++
++	// 1st-order DC-blocking high-pass filter: y[n] = x[n] - x[n-1] + R * y[n-1]
++	// R = 0.9985 gives ~11.5 Hz cutoff at 48 kHz (<2.7% droop on 1200 Hz
++	// square-wave half-cycles), matching real MSX AC coupling without distorting
++	// 1200/2400/4800 Hz or Stage-2 turbo cassette tones.
++	static constexpr float DC_R = 0.9985f;
++
++	float chunkPeak = 0.0f;
++	bool chunkClip = false;
++
++	uint64_t w = writePos.load(std::memory_order_relaxed);
++	for (size_t i = 0; i < count; ++i) {
++		int32_t raw = samples[i];
++		if (raw >= 32000 || raw <= -32000) {
++			chunkClip = true;
++		}
++		float x = float(raw);
++		float y = x - dcPrevIn + DC_R * dcPrevOut;
++		dcPrevIn = x;
++		dcPrevOut = y;
++
++		float absY = std::fabs(y);
++		if (absY > chunkPeak) {
++			chunkPeak = absY;
++		}
++
++		int32_t clamped = std::clamp(int32_t(y), -32768, 32767);
++		ring[w & RING_MASK] = int16_t(clamped);
++		++w;
++	}
++	writePos.store(w, std::memory_order_release);
++
++	float normPeak = std::clamp(chunkPeak / 32768.0f, 0.0f, 1.0f);
++	float prev = latestPeak.load(std::memory_order_relaxed);
++	if (normPeak > prev) {
++		latestPeak.store(normPeak, std::memory_order_relaxed);
++	}
++	if (chunkClip) {
++		recentClip.store(true, std::memory_order_relaxed);
++	}
++}
++
++void AudioInCassette::setMotor(bool status, EmuTime /*time*/)
++{
++	// Do not jump readPos on motor-on: external players (phones/PCs) never
++	// pause on MSX motor relay, so jumping between blocks skips short gaps
++	// (e.g. msx2cas Stage-1 -> Stage-2 turbo 0.25s pause).
++	motorOn = status;
++}
++
++int16_t AudioInCassette::readSample(EmuTime time)
++{
++	if (!captureDevice) {
++		return -16384;
++	}
++
++	uint64_t w = writePos.load(std::memory_order_acquire);
++	if (!primed) {
++		if (w < TARGET_FILL) {
++			lastBufMs = unsigned((w * 1000) / sampleRate);
++			return -16384;
++		}
++		readPos = w - TARGET_FILL;
++		lastTime = time;
++		haveLastTime = true;
++		primed = true;
++		sampleFrac = 0.0;
++		silentSec = 0.0;
++		underrunCount = 0;
++		overrunCount  = 0;
++		alsaDropCount.store(0, std::memory_order_relaxed);
++	}
++
++	uint64_t available = w - readPos;
++	double dt = 0.0;
++
++	if (!haveLastTime || (time < lastTime) || ((time - lastTime).toDouble() > 5.0)) {
++		// Fresh read burst (initial start or >5s idle): anchor read cursor
++		// ~500 ms behind the capture head and reset load health counters.
++		if (available > TARGET_FILL) {
++			readPos = w - TARGET_FILL;
++			available = TARGET_FILL;
++		}
++		lastTime = time;
++		haveLastTime = true;
++		sampleFrac = 0.0;
++		silentSec = 0.0;
++		underrunCount = 0;
++		overrunCount  = 0;
++		alsaDropCount.store(0, std::memory_order_relaxed);
++	} else {
++		// Guard against ring overrun (emulation fell >21 s behind capture)
++		if (available > (RING_CAPACITY - 8192)) {
++			readPos = w - TARGET_FILL;
++			available = TARGET_FILL;
++			sampleFrac = 0.0;
++			++overrunCount;
++		}
++		if (time > lastTime) {
++			dt = (time - lastTime).toDouble();
++			// Exact 1:1 EmuTime-to-sampleRate consumption (0.000% speed warp):
++			// the 21.8 s ring buffer absorbs Pi jitter/slowdowns without shifting
++			// FSK pulse widths mid-load after TAPION calibrates on the leader tone.
++			double exactSamples = dt * double(sampleRate) + sampleFrac;
++			auto advance = static_cast<uint64_t>(exactSamples);
++			sampleFrac = exactSamples - double(advance);
++
++			if (advance >= available) {
++				if (available > 0) {
++					readPos = w - 1;
++				}
++				sampleFrac = 0.0;
++				++underrunCount;
++			} else {
++				readPos += advance;
++			}
++			lastTime = time;
++		}
++	}
++
++	uint64_t remaining = (w > readPos) ? (w - readPos) : 0;
++	lastBufMs = unsigned((remaining * 1000) / sampleRate);
++
++	// 4-point cubic Hermite interpolation (matching openMSX WavImage.cc) for
++	// sub-microsecond zero-crossing accuracy on 2400 bps and Stage-2 turbo.
++	int32_t s = 0;
++	if (readPos >= 1 && remaining >= 3) {
++		std::array<float, 4> p = {
++			float(ring[(readPos - 1) & RING_MASK]),
++			float(ring[(readPos + 0) & RING_MASK]),
++			float(ring[(readPos + 1) & RING_MASK]),
++			float(ring[(readPos + 2) & RING_MASK]),
++		};
++		s = Math::clipToInt16(int(Math::cubicHermite(p, float(sampleFrac))));
++	} else if (remaining > 0) {
++		s = ring[readPos & RING_MASK];
++	}
++
++	// Re-center buffer around ~500 ms only during genuine >1.5s silence (e.g.
++	// waiting for Play), never during 0.25s-1.0s inter-block tape pauses.
++	if ((s < 0 ? -s : s) < 512) {
++		silentSec += dt;
++		if (silentSec >= 1.5 && (remaining < (TARGET_FILL / 2) || remaining > (TARGET_FILL * 2))) {
++			if (w >= TARGET_FILL) {
++				readPos = w - TARGET_FILL;
++				sampleFrac = 0.0;
++				lastBufMs = unsigned((TARGET_FILL * 1000) / sampleRate);
++			}
++		}
++	} else {
++		silentSec = 0.0;
++	}
++
++	if (cachedInvert.load(std::memory_order_relaxed)) {
++		s = -s;
++	}
++
++	int thresh = cachedThreshold.load(std::memory_order_relaxed);
++	if (thresh <= 0) {
++		lastBit = (s >= 0);
++	} else if (s > thresh) {
++		lastBit = true;
++	} else if (s < -thresh) {
++		lastBit = false;
++	}
++
++	return lastBit ? int16_t(16384) : int16_t(-16384);
++}
++
++void AudioInCassette::setSignal(bool /*output*/, EmuTime /*time*/)
++{
++	// Input-only device; cassette output (CSAVE) is ignored.
++}
++
++zstring_view AudioInCassette::getName() const
++{
++	return "audioin-cassette";
++}
++
++zstring_view AudioInCassette::getDescription() const
++{
++	return "Live host audio input for loading external MSX cassette tapes "
++	       "(via USB sound card or line-in).";
++}
++
++void AudioInCassette::plugHelper(Connector& connector, EmuTime /*time*/)
++{
++	setConnector(&connector);
++	openCapture();
++}
++
++void AudioInCassette::unplugHelper(EmuTime /*time*/)
++{
++	closeCapture();
++}
++
++void AudioInCassette::handleImGuiExtraMenuItems()
++{
++	if (!devicesInitialized) {
++		refreshDevices();
++	}
++
++	im::Indent([&]{
++		auto configured = std::string(deviceSetting.getString());
++		const char* preview = configured.empty() ? "Auto (USB preferred)" : configured.c_str();
++
++		ImGui::SetNextItemWidth(ImGui::GetFontSize() * 14.0f);
++		im::Combo("##cassette-audioin-dev", preview, [&]{
++			bool autoSel = configured.empty();
++			if (ImGui::Selectable("Auto (USB preferred)", autoSel)) {
++				deviceSetting.setString("");
++			}
++			if (autoSel) ImGui::SetItemDefaultFocus();
++
++			for (const auto& dev : devices) {
++				bool sel = (dev == configured);
++				if (ImGui::Selectable(dev.c_str(), sel)) {
++					deviceSetting.setString(dev);
++				}
++				if (sel) ImGui::SetItemDefaultFocus();
++			}
++		});
++		simpleToolTip("Select the audio input device (USB sound card / mic / line-in)");
++		ImGui::SameLine();
++		if (ImGui::SmallButton("Refresh##audioin")) {
++			refreshDevices();
++			if (isPluggedIn()) {
++				openCapture();
++			}
++		}
++
++		if (captureDevice) {
++			ImGui::TextColored(ImVec4(0.4f, 0.9f, 0.4f, 1.0f),
++			                   "Active: %s (%u Hz)", activeDeviceName.c_str(), sampleRate);
++			ImGui::TextDisabled("Underruns: %u | Overruns: %u | Drops: %u | Buf: %u ms",
++			                    underrunCount, overrunCount,
++			                    alsaDropCount.load(std::memory_order_relaxed), lastBufMs);
++		} else {
++			ImGui::TextColored(ImVec4(1.0f, 0.45f, 0.35f, 1.0f),
++			                   "Not capturing: %s",
++			                   lastError.empty() ? "no capture device" : lastError.c_str());
++		}
++
++		// Live input level meter
++		float peak = latestPeak.exchange(0.0f, std::memory_order_relaxed);
++		uiPeak = std::max(peak, uiPeak * 0.88f);
++		if (recentClip.exchange(false, std::memory_order_relaxed)) {
++			uiClipHold = 30;
++		} else if (uiClipHold > 0) {
++			--uiClipHold;
++		}
++
++		int thresh = thresholdSetting.getInt();
++		float threshNorm = float(thresh) / 32768.0f;
++		ImVec4 barColor = (uiClipHold > 0)
++			? ImVec4(0.95f, 0.25f, 0.2f, 1.0f)
++			: (uiPeak > threshNorm)
++				? ImVec4(0.25f, 0.85f, 0.35f, 1.0f)
++				: ImVec4(0.35f, 0.55f, 0.75f, 1.0f);
++		char overlay[48];
++		std::snprintf(overlay, sizeof(overlay), "%s%d%%",
++		              (uiClipHold > 0) ? "CLIP! " : "Level: ",
++		              int(uiPeak * 100.0f + 0.5f));
++		im::StyleColor(ImGuiCol_PlotHistogram, barColor, [&]{
++			ImGui::ProgressBar(uiPeak, ImVec2(ImGui::GetFontSize() * 14.0f, 0.0f), overlay);
++		});
++		simpleToolTip("Live audio input level. Aim for 30%-80% without CLIP.");
++
++		ImGui::SetNextItemWidth(ImGui::GetFontSize() * 14.0f);
++		if (ImGui::SliderInt("Threshold##audioin", &thresh, 0, 4000)) {
++			thresholdSetting.setInt(thresh);
++		}
++		simpleToolTip("Noise gate / hysteresis threshold (0 = default, pure zero-crossing)");
++
++		bool inv = invertSetting.getBoolean();
++		if (ImGui::Checkbox("Invert phase##audioin", &inv)) {
++			invertSetting.setBoolean(inv);
++		}
++		simpleToolTip("Flip signal polarity if a turbo loader or tape deck uses inverted phase");
++	});
++}
++
++void AudioInCassette::update(const Setting& setting) noexcept
++{
++	cachedThreshold.store(thresholdSetting.getInt(), std::memory_order_relaxed);
++	cachedInvert.store(invertSetting.getBoolean(), std::memory_order_relaxed);
++
++	if (&setting == &deviceSetting && isPluggedIn()) {
++		openCapture();
++	}
++}
++
++template<typename Archive>
++void AudioInCassette::serialize(Archive& /*ar*/, unsigned /*version*/)
++{
++	if constexpr (Archive::IS_LOADER) {
++		if (isPluggedIn()) {
++			openCapture();
++		}
++	}
++}
++INSTANTIATE_SERIALIZE_METHODS(AudioInCassette);
++REGISTER_POLYMORPHIC_INITIALIZER(Pluggable, AudioInCassette, "AudioInCassette");
++
++} // namespace openmsx
+diff --git a/src/PluggableFactory.cc b/src/PluggableFactory.cc
+index 1111111..2222222 100644
+--- a/src/PluggableFactory.cc
++++ b/src/PluggableFactory.cc
+@@ -2,6 +2,7 @@
+ 
+ #include "JoyHandle.hh"
+ #include "ArkanoidPad.hh"
++#include "AudioInCassette.hh"
+ #include "CircuitDesignerRDDongle.hh"
+ #include "ColecoJoystick.hh"
+ #include "Gunstick.hh"
+@@ -136,6 +137,8 @@
+ 		*motherBoard.getMachineConfig()));
+ 	controller.registerPluggable(std::make_unique<WavAudioInput>(
+ 		commandController));
++	controller.registerPluggable(std::make_unique<AudioInCassette>(
++		commandController));
+ 
+ 	// MIDI:
+ #ifndef _WIN32
+diff --git a/src/imgui/ImGuiConnector.cc b/src/imgui/ImGuiConnector.cc
+index 1111111..2222222 100644
+--- a/src/imgui/ImGuiConnector.cc
++++ b/src/imgui/ImGuiConnector.cc
+@@ -34,6 +34,7 @@
+ 	if (pluggable == "arkanoidpad")        return "Arkanoid Vaus paddle";
+ 	if (pluggable == "ninjatap")           return "Ninja Tap";
+ 	if (pluggable == "cassetteplayer")     return "Tape deck";
++	if (pluggable == "audioin-cassette")   return "Audio input (tape)";
+ 	if (pluggable == "simpl")              return "SIMPL";
+ 	if (pluggable == "msx-printer")        return "MSX printer";
+ 	if (pluggable == "epson-printer")      return "Epson printer";

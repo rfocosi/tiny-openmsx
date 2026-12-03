@@ -1,0 +1,7 @@
+config BR2_PACKAGE_WSDD2
+	bool "wsdd2"
+	help
+	  WSDD (Web Services Dynamic Discovery) and LLMNR server daemon
+	  for Windows Network Explorer discovery.
+
+	  https://github.com/kochinc/wsdd2

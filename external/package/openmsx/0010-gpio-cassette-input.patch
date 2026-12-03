@@ -1,0 +1,530 @@
+diff --git a/src/cassette/GpioCassette.hh b/src/cassette/GpioCassette.hh
+new file mode 100644
+index 0000000..1111111
+--- /dev/null
++++ b/src/cassette/GpioCassette.hh
+@@ -0,0 +1,115 @@
++#ifndef GPIOCASSETTE_HH
++#define GPIOCASSETTE_HH
++
++#include "BooleanSetting.hh"
++#include "CassetteDevice.hh"
++#include "EmuTime.hh"
++#include "ImGuiPluggable.hh"
++#include "IntegerSetting.hh"
++#include "Observer.hh"
++#include "StringSetting.hh"
++#include "zstring_view.hh"
++
++#include <atomic>
++#include <cstdint>
++#include <string>
++#include <thread>
++#include <vector>
++
++namespace openmsx {
++
++class CliComm;
++class CommandController;
++
++/**
++ * Live 1-bit GPIO cassette input pluggable for Raspberry Pi (LM393 / Schmitt trigger).
++ * Uses Linux GPIO chardev v1 (GPIO_GET_LINEEVENT_IOCTL) to capture kernel-timestamped
++ * (CLOCK_MONOTONIC nanoseconds) rising/falling edges and plays them back 1:1 in
++ * EmuTime with a small buffering cushion so Pi scheduling jitter never warps pulse widths.
++ */
++class GpioCassette final : public CassetteDevice, public ImGuiPluggable,
++                           private Observer<Setting>
++{
++public:
++	explicit GpioCassette(CommandController& commandController);
++	~GpioCassette() override;
++
++	// CassetteDevice
++	void setMotor(bool status, EmuTime time) override;
++	int16_t readSample(EmuTime time) override;
++	void setSignal(bool output, EmuTime time) override;
++
++	// Pluggable
++	[[nodiscard]] zstring_view getName() const override;
++	[[nodiscard]] zstring_view getDescription() const override;
++	void plugHelper(Connector& connector, EmuTime time) override;
++	void unplugHelper(EmuTime time) override;
++
++	// ImGuiPluggable
++	void handleImGuiExtraMenuItems() override;
++
++	template<typename Archive>
++	void serialize(Archive& ar, unsigned version);
++
++private:
++	struct EdgeEvent {
++		uint64_t timestampNs = 0;
++		bool level = false;
++	};
++
++	static constexpr size_t RING_CAPACITY = 131072; // power of 2 (~27s @ 2400 Hz)
++	static constexpr size_t RING_MASK     = RING_CAPACITY - 1;
++	static constexpr uint64_t TARGET_CUSHION_NS = 250'000'000ULL; // 250 ms
++
++	void openCapture();
++	void closeCapture();
++	void captureLoop();
++
++	// Observer<Setting>
++	void update(const Setting& setting) noexcept override;
++
++private:
++	CliComm& cliComm;
++	StringSetting chipSetting;
++	IntegerSetting pinSetting;
++	BooleanSetting invertSetting;
++
++	std::thread captureThread;
++	std::atomic<bool> stopRequested{false};
++	std::atomic<bool> captureActive{false};
++	int activePin = 17;
++	std::string activeChip;
++	std::string lastError;
++
++	// Lock-free SPSC ring buffer (capture thread writes, emulation thread reads)
++	std::vector<EdgeEvent> ring;
++	std::atomic<uint64_t> writePos{0};
++	uint64_t readPos = 0;
++
++	// Initial line state before any edge arrives
++	std::atomic<bool> initialLevel{false};
++
++	// Emulated-time playback state (emulation thread only)
++	EmuTime lastTime = EmuTime::zero();
++	bool haveLastTime = false;
++	bool anchored = false;
++	uint64_t playNs = 0;
++	double playFracNs = 0.0;
++	double idleSec = 0.0;
++	bool currentLevel = false;
++	bool motorOn = false;
++	uint32_t overrunCount = 0;
++	uint32_t lastBufMs = 0;
++
++	// Diagnostics
++	std::atomic<bool> cachedInvert{false};
++	std::atomic<bool> latestLevel{false};
++	std::atomic<uint64_t> totalEdges{0};
++	uint64_t uiLastEdges = 0;
++	uint64_t uiLastTimeNs = 0;
++	float uiMeasuredHz = 0.0f;
++};
++
++} // namespace openmsx
++
++#endif
+diff --git a/src/cassette/GpioCassette.cc b/src/cassette/GpioCassette.cc
+new file mode 100644
+index 0000000..1111111
+--- /dev/null
++++ b/src/cassette/GpioCassette.cc
+@@ -0,0 +1,370 @@
++#include "GpioCassette.hh"
++
++#include "CliComm.hh"
++#include "CommandController.hh"
++#include "ImGuiCpp.hh"
++#include "ImGuiUtils.hh"
++#include "serialize.hh"
++
++#include <imgui.h>
++
++#ifdef __linux__
++#include <cerrno>
++#include <cstring>
++#include <fcntl.h>
++#include <linux/gpio.h>
++#include <poll.h>
++#include <sys/ioctl.h>
++#include <time.h>
++#include <unistd.h>
++#endif
++
++#include <array>
++
++namespace openmsx {
++
++static uint64_t getMonotonicNs()
++{
++#ifdef __linux__
++	struct timespec ts{};
++	if (::clock_gettime(CLOCK_MONOTONIC, &ts) == 0) {
++		return static_cast<uint64_t>(ts.tv_sec) * 1'000'000'000ULL +
++		       static_cast<uint64_t>(ts.tv_nsec);
++	}
++#endif
++	return 0;
++}
++
++GpioCassette::GpioCassette(CommandController& commandController)
++	: cliComm(commandController.getCliComm())
++	, chipSetting(
++		commandController, "cassette-gpio-chip",
++		"Linux GPIO character device path for 1-bit cassette input",
++		"/dev/gpiochip0")
++	, pinSetting(
++		commandController, "cassette-gpio-pin",
++		"BCM GPIO line number for 1-bit cassette input (default 17 = Pin 11)",
++		17, 0, 53)
++	, invertSetting(
++		commandController, "cassette-gpio-invert",
++		"Invert 1-bit GPIO cassette polarity",
++		false)
++{
++	cachedInvert.store(invertSetting.getBoolean(), std::memory_order_relaxed);
++	chipSetting.attach(*this);
++	pinSetting.attach(*this);
++	invertSetting.attach(*this);
++}
++
++GpioCassette::~GpioCassette()
++{
++	closeCapture();
++	invertSetting.detach(*this);
++	pinSetting.detach(*this);
++	chipSetting.detach(*this);
++}
++
++void GpioCassette::openCapture()
++{
++	closeCapture();
++
++	if (ring.size() != RING_CAPACITY) {
++		ring.assign(RING_CAPACITY, EdgeEvent{});
++	}
++
++	writePos.store(0, std::memory_order_relaxed);
++	readPos = 0;
++	haveLastTime = false;
++	anchored = false;
++	playNs = 0;
++	playFracNs = 0.0;
++	idleSec = 0.0;
++	overrunCount = 0;
++	lastBufMs = 0;
++	totalEdges.store(0, std::memory_order_relaxed);
++	uiLastEdges = 0;
++	uiLastTimeNs = getMonotonicNs();
++	uiMeasuredHz = 0.0f;
++
++	activeChip = std::string(chipSetting.getString());
++	activePin = pinSetting.getInt();
++	lastError.clear();
++	stopRequested.store(false, std::memory_order_relaxed);
++
++#ifdef __linux__
++	captureThread = std::thread(&GpioCassette::captureLoop, this);
++#else
++	lastError = "GPIO chardev is only supported on Linux";
++#endif
++}
++
++void GpioCassette::closeCapture()
++{
++	stopRequested.store(true, std::memory_order_relaxed);
++	if (captureThread.joinable()) {
++		captureThread.join();
++	}
++	captureActive.store(false, std::memory_order_relaxed);
++}
++
++void GpioCassette::captureLoop()
++{
++#ifdef __linux__
++	int chipFd = ::open(activeChip.c_str(), O_RDONLY | O_CLOEXEC);
++	if (chipFd < 0) {
++		lastError = std::string("open ") + activeChip + ": " + std::strerror(errno);
++		cliComm.printWarning("GPIO cassette: ", lastError);
++		return;
++	}
++
++	struct gpioevent_request req{};
++	req.lineoffset = static_cast<__u32>(activePin);
++	req.handleflags = GPIOHANDLE_REQUEST_INPUT;
++	req.eventflags = GPIOEVENT_REQUEST_BOTH_EDGES;
++	std::snprintf(req.consumer_label, sizeof(req.consumer_label), "openmsx-cassette");
++
++	if (::ioctl(chipFd, GPIO_GET_LINEEVENT_IOCTL, &req) < 0) {
++		lastError = std::string("GPIO_GET_LINEEVENT_IOCTL line ") +
++		            std::to_string(activePin) + ": " + std::strerror(errno);
++		::close(chipFd);
++		cliComm.printWarning("GPIO cassette: ", lastError);
++		return;
++	}
++	::close(chipFd);
++
++	int lineFd = req.fd;
++
++	struct gpiohandle_data data{};
++	bool initLvl = false;
++	if (::ioctl(lineFd, GPIOHANDLE_GET_LINE_VALUES_IOCTL, &data) == 0) {
++		initLvl = (data.values[0] != 0);
++	}
++	initialLevel.store(initLvl, std::memory_order_relaxed);
++	latestLevel.store(initLvl, std::memory_order_relaxed);
++	captureActive.store(true, std::memory_order_release);
++
++	std::array<struct gpioevent_data, 64> events{};
++	while (!stopRequested.load(std::memory_order_relaxed)) {
++		struct pollfd pfd{};
++		pfd.fd = lineFd;
++		pfd.events = POLLIN;
++
++		int prc = ::poll(&pfd, 1, 50);
++		if (prc < 0) {
++			if (errno == EINTR) continue;
++			lastError = std::string("poll: ") + std::strerror(errno);
++			break;
++		}
++		if (prc == 0 || (pfd.revents & POLLIN) == 0) {
++			continue;
++		}
++
++		ssize_t nbytes = ::read(lineFd, events.data(), sizeof(events));
++		if (nbytes < 0) {
++			if (errno == EAGAIN || errno == EINTR) continue;
++			lastError = std::string("read: ") + std::strerror(errno);
++			break;
++		}
++
++		size_t count = static_cast<size_t>(nbytes) / sizeof(struct gpioevent_data);
++		uint64_t w = writePos.load(std::memory_order_relaxed);
++		bool lvl = latestLevel.load(std::memory_order_relaxed);
++		for (size_t i = 0; i < count; ++i) {
++			lvl = (events[i].id == GPIOEVENT_EVENT_RISING_EDGE);
++			ring[w & RING_MASK] = EdgeEvent{events[i].timestamp, lvl};
++			++w;
++		}
++		writePos.store(w, std::memory_order_release);
++		latestLevel.store(lvl, std::memory_order_relaxed);
++		totalEdges.fetch_add(count, std::memory_order_relaxed);
++	}
++
++	::close(lineFd);
++	captureActive.store(false, std::memory_order_release);
++#endif
++}
++
++void GpioCassette::setMotor(bool status, EmuTime /*time*/)
++{
++	motorOn = status;
++}
++
++int16_t GpioCassette::readSample(EmuTime time)
++{
++	if (!captureActive.load(std::memory_order_acquire)) {
++		return -16000;
++	}
++
++	uint64_t w = writePos.load(std::memory_order_acquire);
++	if (!anchored) {
++		if (w == readPos) {
++			currentLevel = initialLevel.load(std::memory_order_relaxed);
++			lastBufMs = 0;
++			bool outBit = currentLevel ^ cachedInvert.load(std::memory_order_relaxed);
++			return outBit ? int16_t(16000) : int16_t(-16000);
++		}
++		// Anchor playback TARGET_CUSHION_NS behind the first incoming edge
++		uint64_t firstTs = ring[readPos & RING_MASK].timestampNs;
++		playNs = (firstTs > TARGET_CUSHION_NS) ? (firstTs - TARGET_CUSHION_NS) : 0;
++		playFracNs = 0.0;
++		lastTime = time;
++		haveLastTime = true;
++		anchored = true;
++		idleSec = 0.0;
++	}
++
++	double dt = 0.0;
++	if (!haveLastTime || (time < lastTime) || ((time - lastTime).toDouble() > 5.0)) {
++		// Fresh read burst after >5s gap: re-anchor to latest edge
++		if (w > readPos) {
++			readPos = w - 1;
++			uint64_t latestTs = ring[readPos & RING_MASK].timestampNs;
++			playNs = (latestTs > TARGET_CUSHION_NS) ? (latestTs - TARGET_CUSHION_NS) : 0;
++		} else {
++			playNs = getMonotonicNs();
++			playNs = (playNs > TARGET_CUSHION_NS) ? (playNs - TARGET_CUSHION_NS) : 0;
++		}
++		playFracNs = 0.0;
++		lastTime = time;
++		haveLastTime = true;
++		idleSec = 0.0;
++	} else if (time > lastTime) {
++		dt = (time - lastTime).toDouble();
++		double exactNs = dt * 1'000'000'000.0 + playFracNs;
++		auto advNs = static_cast<uint64_t>(exactNs);
++		playFracNs = exactNs - static_cast<double>(advNs);
++		playNs += advNs;
++		lastTime = time;
++	}
++
++	// Guard against ring overrun if emulation paused or fell far behind
++	if ((w - readPos) > (RING_CAPACITY - 1024)) {
++		readPos = w - 1024;
++		uint64_t ts = ring[readPos & RING_MASK].timestampNs;
++		playNs = (ts > TARGET_CUSHION_NS) ? (ts - TARGET_CUSHION_NS) : 0;
++		playFracNs = 0.0;
++		++overrunCount;
++	}
++
++	while (readPos < w) {
++		const EdgeEvent& ev = ring[readPos & RING_MASK];
++		if (ev.timestampNs <= playNs) {
++			currentLevel = ev.level;
++			++readPos;
++		} else {
++			break;
++		}
++	}
++
++	if (readPos < w) {
++		uint64_t tailTs = ring[(w - 1) & RING_MASK].timestampNs;
++		lastBufMs = (tailTs > playNs)
++			? static_cast<uint32_t>((tailTs - playNs) / 1'000'000ULL)
++			: 0;
++		idleSec = 0.0;
++	} else {
++		lastBufMs = 0;
++		idleSec += dt;
++		if (idleSec >= 1.5) {
++			anchored = false;
++		}
++	}
++
++	bool outBit = currentLevel ^ cachedInvert.load(std::memory_order_relaxed);
++	return outBit ? int16_t(16000) : int16_t(-16000);
++}
++
++void GpioCassette::setSignal(bool /*output*/, EmuTime /*time*/)
++{
++	// Input-only device; cassette output (CSAVE) is ignored.
++}
++
++zstring_view GpioCassette::getName() const
++{
++	return "gpio-cassette";
++}
++
++zstring_view GpioCassette::getDescription() const
++{
++	return "Live 1-bit GPIO cassette input (LM393 / Schmitt trigger).";
++}
++
++void GpioCassette::plugHelper(Connector& connector, EmuTime /*time*/)
++{
++	setConnector(&connector);
++	openCapture();
++}
++
++void GpioCassette::unplugHelper(EmuTime /*time*/)
++{
++	closeCapture();
++}
++
++void GpioCassette::handleImGuiExtraMenuItems()
++{
++	im::Indent([&]{
++		uint64_t nowNs = getMonotonicNs();
++		uint64_t edgesNow = totalEdges.load(std::memory_order_relaxed);
++		if (nowNs > uiLastTimeNs && (nowNs - uiLastTimeNs) >= 250'000'000ULL) {
++			double elapsedSec = static_cast<double>(nowNs - uiLastTimeNs) / 1'000'000'000.0;
++			double edgesPerSec = static_cast<double>(edgesNow - uiLastEdges) / elapsedSec;
++			uiMeasuredHz = static_cast<float>(edgesPerSec * 0.5);
++			uiLastEdges = edgesNow;
++			uiLastTimeNs = nowNs;
++		}
++
++		if (captureActive.load(std::memory_order_relaxed)) {
++			ImGui::TextColored(ImVec4(0.4f, 0.9f, 0.4f, 1.0f),
++			                   "Active: %s line %d", activeChip.c_str(), activePin);
++			ImGui::TextDisabled("Level: %s | ~%.0f Hz | Buf: %u ms | Overruns: %u",
++			                    latestLevel.load(std::memory_order_relaxed) ? "HIGH" : "LOW",
++			                    static_cast<double>(uiMeasuredHz),
++			                    lastBufMs, overrunCount);
++		} else {
++			ImGui::TextColored(ImVec4(1.0f, 0.45f, 0.35f, 1.0f),
++			                   "Inactive: %s",
++			                   lastError.empty() ? "not plugged or stopped" : lastError.c_str());
++		}
++
++		int pin = pinSetting.getInt();
++		ImGui::SetNextItemWidth(ImGui::GetFontSize() * 7.0f);
++		if (ImGui::InputInt("BCM GPIO pin##gpio", &pin)) {
++			if (pin >= 0 && pin <= 53) {
++				pinSetting.setInt(pin);
++			}
++		}
++		simpleToolTip("BCM GPIO line number (default 17 = physical Pin 11)");
++		ImGui::SameLine();
++		if (ImGui::SmallButton("Reconnect##gpio") && isPluggedIn()) {
++			openCapture();
++		}
++
++		bool inv = invertSetting.getBoolean();
++		if (ImGui::Checkbox("Invert polarity##gpio", &inv)) {
++			invertSetting.setBoolean(inv);
++		}
++		simpleToolTip("Flip 1-bit logic polarity if LM393 output is inverted");
++	});
++}
++
++void GpioCassette::update(const Setting& setting) noexcept
++{
++	cachedInvert.store(invertSetting.getBoolean(), std::memory_order_relaxed);
++	if ((&setting == &chipSetting || &setting == &pinSetting) && isPluggedIn()) {
++		openCapture();
++	}
++}
++
++template<typename Archive>
++void GpioCassette::serialize(Archive& /*ar*/, unsigned /*version*/)
++{
++	if constexpr (Archive::IS_LOADER) {
++		if (isPluggedIn()) {
++			openCapture();
++		}
++	}
++}
++INSTANTIATE_SERIALIZE_METHODS(GpioCassette);
++REGISTER_POLYMORPHIC_INITIALIZER(Pluggable, GpioCassette, "GpioCassette");
++
++} // namespace openmsx
+diff --git a/src/PluggableFactory.cc b/src/PluggableFactory.cc
+index 1111111..2222222 100644
+--- a/src/PluggableFactory.cc
++++ b/src/PluggableFactory.cc
+@@ -3,6 +3,7 @@
+ #include "JoyHandle.hh"
+ #include "ArkanoidPad.hh"
+ #include "AudioInCassette.hh"
++#include "GpioCassette.hh"
+ #include "CircuitDesignerRDDongle.hh"
+ #include "ColecoJoystick.hh"
+ #include "Gunstick.hh"
+@@ -139,6 +140,8 @@
+ 		commandController));
+ 	controller.registerPluggable(std::make_unique<AudioInCassette>(
+ 		commandController));
++	controller.registerPluggable(std::make_unique<GpioCassette>(
++		commandController));
+ 
+ 	// MIDI:
+ #ifndef _WIN32
+diff --git a/src/imgui/ImGuiConnector.cc b/src/imgui/ImGuiConnector.cc
+index 1111111..2222222 100644
+--- a/src/imgui/ImGuiConnector.cc
++++ b/src/imgui/ImGuiConnector.cc
+@@ -35,6 +35,7 @@
+ 	if (pluggable == "ninjatap")           return "Ninja Tap";
+ 	if (pluggable == "cassetteplayer")     return "Tape deck";
+ 	if (pluggable == "audioin-cassette")   return "Audio input (tape)";
++	if (pluggable == "gpio-cassette")      return "GPIO cassette (1-bit)";
+ 	if (pluggable == "simpl")              return "SIMPL";
+ 	if (pluggable == "msx-printer")        return "MSX printer";
+ 	if (pluggable == "epson-printer")      return "Epson printer";

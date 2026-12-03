@@ -1,0 +1,165 @@
+diff -ruN a/src/imgui/ImGuiSettings.cc b/src/imgui/ImGuiSettings.cc
+--- a/src/imgui/ImGuiSettings.cc	2026-12-02 14:06:44.247337378 -0300
++++ b/src/imgui/ImGuiSettings.cc	2026-12-02 14:07:06.284363583 -0300
+@@ -87,9 +87,10 @@
+ constexpr const char* WIFI_CONF_PATH = "/tiny-openmsx/wifi.conf";
+ constexpr const char* NET_CMD_FIFO_PATH = "/run/tiny-openmsx-net/cmd.fifo";
+ constexpr const char* WIFI_STATUS_PATH = "/run/tiny-openmsx-net/status";
+-constexpr const char* SSH_PASS_TMP_PATH = "/run/tiny-openmsx-net/ssh-pass.tmp";
++constexpr const char* USER_PASS_TMP_PATH = "/run/tiny-openmsx-net/user-pass.tmp";
+ constexpr const char* WIFI_ENABLED_PATH = "/tiny-openmsx/config/wifi/enabled";
+ constexpr const char* SSH_ENABLED_PATH = "/tiny-openmsx/config/ssh/enabled";
++constexpr const char* SMB_ENABLED_PATH = "/tiny-openmsx/config/smb/enabled";
+ 
+ std::string sanitizeSingleLine(std::string s)
+ {
+@@ -524,12 +525,31 @@
+ 					setSshEnabled(true);
+ 				}
+ 			}
+-			if (ImGui::MenuItem("SSH password...", nullptr, &showSshPassword) && showSshPassword) {
+-				wifiSshPassword.clear();
+-				sshStatusMsg.clear();
+-				sshStatusIsError = false;
++		});
++		im::Menu("Windows Share (SMB)", [&]{
++			if (ImGui::GetTime() - lastSmbStatusTime >= 1.0) {
++				refreshSmbStatus();
++			}
++			ImGui::MenuItem(smbEnabled ? "Status: Enabled" : "Status: Disabled", nullptr, false, false);
++			if (smbEnabled) {
++				ImGui::MenuItem("Share: \\\\tiny-openmsx\\msx", nullptr, false, false);
++			}
++			ImGui::Separator();
++			if (smbEnabled) {
++				if (ImGui::MenuItem("Disable Windows Share")) {
++					setSmbEnabled(false);
++				}
++			} else {
++				if (ImGui::MenuItem("Enable Windows Share")) {
++					setSmbEnabled(true);
++				}
+ 			}
+ 		});
++		if (ImGui::MenuItem("User password...", nullptr, &showSshPassword) && showSshPassword) {
++			wifiSshPassword.clear();
++			sshStatusMsg.clear();
++			sshStatusIsError = false;
++		}
+ 		ImGui::Separator();
+ 		im::Menu("Advanced", [&]{
+ 			ImGui::TextUnformatted("All settings"sv);
+@@ -2568,15 +2588,15 @@
+ void ImGuiSettings::paintSshPassword()
+ {
+ 	ImGui::SetNextWindowSizeConstraints({340.0f, 0.0f}, {FLT_MAX, FLT_MAX});
+-	im::Window("SSH Password", &showSshPassword, ImGuiWindowFlags_AlwaysAutoResize, [&]{
+-		ImGui::TextUnformatted("Set 'tiny' user password for SSH/SFTP access."sv);
++	im::Window("User Password", &showSshPassword, ImGuiWindowFlags_AlwaysAutoResize, [&]{
++		ImGui::TextUnformatted("Set 'tiny' user password for SSH/SFTP and Windows Share (SMB)."sv);
+ 		ImGui::Separator();
+ 
+ 		const ImGuiInputTextFlags passFlags = showSshPasswordText
+ 			? ImGuiInputTextFlags_None
+ 			: ImGuiInputTextFlags_Password;
+ 
+-		ImGui::InputText("SSH password", &wifiSshPassword, passFlags);
++		ImGui::InputText("Password", &wifiSshPassword, passFlags);
+ 		ImGui::Checkbox("Show password", &showSshPasswordText);
+ 
+ 		ImGui::Separator();
+@@ -2587,7 +2607,7 @@
+ 				wifiSshPassword.clear();
+ 				bool ok = false;
+ 				if (!pass.empty()) {
+-					std::ofstream out(SSH_PASS_TMP_PATH, std::ios::trunc);
++					std::ofstream out(USER_PASS_TMP_PATH, std::ios::trunc);
+ 					if (out.is_open()) {
+ 						out << pass << '\n';
+ 						out.close();
+@@ -2595,16 +2615,16 @@
+ 					}
+ #ifndef _WIN32
+ 					if (ok) {
+-						::chmod(SSH_PASS_TMP_PATH, 0600);
++						::chmod(USER_PASS_TMP_PATH, 0600);
+ 					}
+ #endif
+ 				}
+-				if (ok && sendNetDaemonCmd("set-ssh-password")) {
++				if (ok && sendNetDaemonCmd("set-user-password")) {
+ 					sshStatusIsError = false;
+-					sshStatusMsg = "SSH password applied.";
++					sshStatusMsg = "User password applied.";
+ 				} else {
+ 					sshStatusIsError = true;
+-					sshStatusMsg = "Error: failed to apply SSH password.";
++					sshStatusMsg = "Error: failed to apply user password.";
+ 				}
+ 			}
+ 		});
+@@ -2680,4 +2700,36 @@
+ 	lastSshStatusTime = ImGui::GetTime();
+ }
+ 
++void ImGuiSettings::refreshSmbStatus()
++{
++	lastSmbStatusTime = ImGui::GetTime();
++#ifndef _WIN32
++	smbEnabled = (::access(SMB_ENABLED_PATH, F_OK) == 0);
++#else
++	smbEnabled = false;
++#endif
++}
++
++void ImGuiSettings::setSmbEnabled(bool enable)
++{
++#ifndef _WIN32
++	if (enable) {
++		::mkdir("/tiny-openmsx/config", 0755);
++		::mkdir("/tiny-openmsx/config/smb", 0755);
++		std::ofstream out(SMB_ENABLED_PATH, std::ios::trunc);
++		out.close();
++		::sync();
++		sendNetDaemonCmd("enable-smb");
++	} else {
++		::unlink(SMB_ENABLED_PATH);
++		::sync();
++		sendNetDaemonCmd("disable-smb");
++	}
++#else
++	(void)enable;
++#endif
++	smbEnabled = enable;
++	lastSmbStatusTime = ImGui::GetTime();
++}
++
+ } // namespace openmsx
+diff -ruN a/src/imgui/ImGuiSettings.hh b/src/imgui/ImGuiSettings.hh
+--- a/src/imgui/ImGuiSettings.hh	2026-12-02 14:06:44.248060904 -0300
++++ b/src/imgui/ImGuiSettings.hh	2026-12-02 14:06:59.894300875 -0300
+@@ -54,6 +54,8 @@
+ 	void setWifiEnabled(bool enable);
+ 	void refreshSshStatus();
+ 	void setSshEnabled(bool enable);
++	void refreshSmbStatus();
++	void setSmbEnabled(bool enable);
+ 
+ 	struct FontInfo {
+ 		std::string filename;
+@@ -76,6 +78,7 @@
+ 	bool sshStatusIsError = false;
+ 	bool wifiEnabled = false;
+ 	bool sshEnabled = false;
++	bool smbEnabled = false;
+ 	Shortcuts::ID editShortcutId = Shortcuts::ID::INVALID;
+ 
+ 	std::string wifiSsid;
+@@ -90,6 +93,7 @@
+ 	double wifiConnectStartTime = 0.0;
+ 	double lastWifiPollTime = -10.0;
+ 	double lastSshStatusTime = -10.0;
++	double lastSmbStatusTime = -10.0;
+ 
+ 	unsigned joystick = 0;
+ 	unsigned addPopupForKey = unsigned(-1);

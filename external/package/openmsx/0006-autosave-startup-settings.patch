@@ -1,0 +1,87 @@
+--- a/src/imgui/ImGuiMachine.cc
++++ b/src/imgui/ImGuiMachine.cc
+@@ -13,6 +13,7 @@
+ #include "Debugger.hh"
+ #include "FileException.hh"
+ #include "FileOperations.hh"
++#include "GlobalCommandController.hh"
+ #include "GlobalSettings.hh"
+ #include "HardwareConfig.hh"
+ #include "MSXCommandController.hh"
+@@ -20,6 +21,7 @@
+ #include "Reactor.hh"
+ #include "RealDrive.hh"
+ #include "RomInfo.hh"
++#include "SettingsConfig.hh"
+ #include "VDP.hh"
+ #include "VDPVRAM.hh"
+ 
+@@ -237,7 +239,13 @@
+ 								motherBoard->storeAsSetup(filename, saveSetupDepth);
+ 								manager.getCliComm().printInfo(strCat("Setup saved to ", filename));
+ 								if (setSetupAsDefault) {
+-									manager.getReactor().getDefaultSetupSetting().setString(saveSetupName);
++									auto& r = manager.getReactor();
++									r.getDefaultSetupSetting().setString(saveSetupName);
++									try {
++										r.getGlobalCommandController().getSettingsConfig().saveSetting();
++									} catch (FileException&) {
++										// ignore if settings cannot be saved right now
++									}
+ 								}
+ 							} catch (MSXException& e) {
+ 								manager.getCliComm().printError(
+@@ -272,6 +280,13 @@
+ 			auto currentSaveAtExitName = manager.getReactor().getSaveSetupAtExitNameSetting().getString();
+ 			auto& defaultSetupSetting = reactor.getDefaultSetupSetting();
+ 			bool startMachine = defaultSetupSetting.getString().empty();
++			auto saveSettingsNow = [&reactor] {
++				try {
++					reactor.getGlobalCommandController().getSettingsConfig().saveSetting();
++				} catch (FileException&) {
++					// ignore if settings cannot be saved right now
++				}
++			};
+ 			if (!setupSettingsOpen) {
+ 				setups = Reactor::getSetups();
+ 				// make sure previousDefaultSetup is initialized properly
+@@ -285,6 +300,7 @@
+ 			if (ImGui::RadioButton("Load a machine", startMachine)) {
+ 				previousDefaultSetup = defaultSetupSetting.getValue().getString();
+ 				defaultSetupSetting.setValue(TclObject());
++				saveSettingsNow();
+ 			}
+ 			HelpMarker("Select this option to load the specified machine when openMSX starts up, instead of a setup.");
+ 			im::DisabledIndent(!startMachine, [&] {
+@@ -311,6 +327,7 @@
+ 								reactor.getDefaultMachineSetting().setValue(TclObject(info.configName));
+ 								// clear the default setup setting to avoid loading that at startup
+ 								defaultSetupSetting.setValue(TclObject());
++								saveSettingsNow();
+ 							}
+ 							if (info.configName == currentDefault && ImGui::IsWindowAppearing()) ImGui::SetScrollHereY();
+ 							if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal | ImGuiHoveredFlags_NoSharedDelay | ImGuiHoveredFlags_Stationary)) {
+@@ -324,6 +341,7 @@
+ 			});
+ 			if (ImGui::RadioButton("Load a setup", !startMachine)) {
+ 				defaultSetupSetting.setValue(TclObject(previousDefaultSetup));
++				saveSettingsNow();
+ 			}
+ 
+ 			HelpMarker("Select this option to load the specified setup when openMSX starts up. "
+@@ -334,6 +352,7 @@
+ 				auto showSetup = [&](zstring_view setup) {
+ 					if (ImGui::Selectable(setup.c_str())) {
+ 						defaultSetupSetting.setValue(TclObject(setup));
++						saveSettingsNow();
+ 					}
+ 					if (setup == currentDefault && ImGui::IsWindowAppearing()) ImGui::SetScrollHereY();
+ 					if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal | ImGuiHoveredFlags_NoSharedDelay | ImGuiHoveredFlags_Stationary)) {
+@@ -381,6 +400,7 @@
+ 				});
+ 				if (newDepth != currentDepth) {
+ 					depthSetting.setEnum(newDepth);
++					saveSettingsNow();
+ 				}
+ 			});
+ 		});

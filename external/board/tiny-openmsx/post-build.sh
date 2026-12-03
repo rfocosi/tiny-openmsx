@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+TARGET_DIR="$1"
+BOARD_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+# Ensure mount points exist on read-only rootfs
+mkdir -p "${TARGET_DIR}/tiny-openmsx" "${TARGET_DIR}/media/usb" "${TARGET_DIR}/usr/share/tiny-openmsx"
+
+# Install minimal boot splash
+install -m 0644 "${BOARD_DIR}/splash.png" "${TARGET_DIR}/usr/share/tiny-openmsx/splash.png"
+
+# Remove slow/blocking SysV init scripts; Tiny-openMSX uses /etc/init.d/rcS directly
+rm -f \
+    "${TARGET_DIR}/etc/init.d/S01syslogd" \
+    "${TARGET_DIR}/etc/init.d/S02klogd" \
+    "${TARGET_DIR}/etc/init.d/S02sysctl" \
+    "${TARGET_DIR}/etc/init.d/S10udev" \
+    "${TARGET_DIR}/etc/init.d/S20urandom" \
+    "${TARGET_DIR}/etc/init.d/S40network" \
+    "${TARGET_DIR}/etc/init.d/S50sshd" \
+    "${TARGET_DIR}"/etc/init.d/S*ksmbd*
+
+# Ensure executable permissions on our scripts
+chmod +x "${TARGET_DIR}/etc/init.d/rcS" \
+         "${TARGET_DIR}/usr/bin/tiny-openmsx-launch" \
+         "${TARGET_DIR}/usr/libexec/tiny-openmsx-net.sh" \
+         "${TARGET_DIR}/usr/libexec/usb-automount.sh" \
+         "${TARGET_DIR}/usr/libexec/usb-audio-init.sh"

@@ -1,0 +1,381 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 920" width="1400" height="920" font-family="Inter, 'Segoe UI', Arial, sans-serif">
+  <defs>
+    <!-- Subtle grid pattern -->
+    <pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse">
+      <path d="M 20 0 L 0 0 0 20" fill="none" stroke="#e2e8f0" stroke-width="0.6"/>
+    </pattern>
+    <!-- Drop shadow for cards/PCBs -->
+    <filter id="shadow" x="-4%" y="-4%" width="108%" height="108%">
+      <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#0f172a" flood-opacity="0.10"/>
+    </filter>
+    <!-- Reusable ground symbol -->
+    <g id="gnd">
+      <line x1="0" y1="0" x2="0" y2="10" stroke="#1e293b" stroke-width="2"/>
+      <line x1="-12" y1="10" x2="12" y2="10" stroke="#1e293b" stroke-width="2"/>
+      <line x1="-8" y1="15" x2="8" y2="15" stroke="#1e293b" stroke-width="2"/>
+      <line x1="-4" y1="20" x2="4" y2="20" stroke="#1e293b" stroke-width="2"/>
+    </g>
+    <!-- Reusable horizontal resistor (60px wide, centered at y=0, from x=0 to x=60) -->
+    <g id="res-h">
+      <line x1="0" y1="0" x2="12" y2="0" stroke="#1e293b" stroke-width="2"/>
+      <rect x="12" y="-7" width="36" height="14" rx="2" fill="#fef3c7" stroke="#92400e" stroke-width="1.8"/>
+      <line x1="48" y1="0" x2="60" y2="0" stroke="#1e293b" stroke-width="2"/>
+    </g>
+    <!-- Reusable vertical resistor (60px tall, centered at x=0, from y=0 to y=60) -->
+    <g id="res-v">
+      <line x1="0" y1="0" x2="0" y2="12" stroke="#1e293b" stroke-width="2"/>
+      <rect x="-7" y="12" width="14" height="36" rx="2" fill="#fef3c7" stroke="#92400e" stroke-width="1.8"/>
+      <line x1="0" y1="48" x2="0" y2="60" stroke="#1e293b" stroke-width="2"/>
+    </g>
+    <!-- Reusable non-polarized capacitor (50px wide, centered at y=0, from x=0 to x=50) -->
+    <g id="cap-h">
+      <line x1="0" y1="0" x2="21" y2="0" stroke="#1e293b" stroke-width="2"/>
+      <line x1="21" y1="-12" x2="21" y2="12" stroke="#0369a1" stroke-width="2.6"/>
+      <line x1="29" y1="-12" x2="29" y2="12" stroke="#0369a1" stroke-width="2.6"/>
+      <line x1="29" y1="0" x2="50" y2="0" stroke="#1e293b" stroke-width="2"/>
+    </g>
+  </defs>
+
+  <!-- Background -->
+  <rect width="1400" height="920" fill="#f8fafc"/>
+  <rect width="1400" height="920" fill="url(#grid)" opacity="0.65"/>
+
+  <!-- Header Banner -->
+  <rect x="24" y="18" width="1352" height="66" rx="10" fill="#0f172a" filter="url(#shadow)"/>
+  <text x="46" y="47" fill="#ffffff" font-size="22" font-weight="700">Tiny-openMSX — LM393 (BUCCK_LM393_JM_V1.1) Cassette Input Wiring Schematic</text>
+  <text x="46" y="70" fill="#94a3b8" font-size="13.5">Raspberry Pi Zero 2W  •  GPIO 17 (Pin 11)  •  Strictly 3.3V GPIO Logic  •  AC-Coupled &amp; Biased Within LM393 Common-Mode Input Range (0V to VCC − 1.5V)</text>
+
+  <!-- Legend -->
+  <g transform="translate(1065, 28)">
+    <rect x="0" y="0" width="290" height="46" rx="6" fill="#1e293b" stroke="#334155"/>
+    <line x1="14" y1="15" x2="36" y2="15" stroke="#dc2626" stroke-width="3"/><text x="42" y="19" fill="#f8fafc" font-size="11.5">+3.3V</text>
+    <line x1="94" y1="15" x2="116" y2="15" stroke="#ea580c" stroke-width="3"/><text x="122" y="19" fill="#f8fafc" font-size="11.5">+5V</text>
+    <line x1="164" y1="15" x2="186" y2="15" stroke="#334155" stroke-width="3"/><text x="192" y="19" fill="#f8fafc" font-size="11.5">GND</text>
+    <line x1="14" y1="33" x2="36" y2="33" stroke="#2563eb" stroke-width="3"/><text x="42" y="37" fill="#f8fafc" font-size="11.5">Audio / IN</text>
+    <line x1="118" y1="33" x2="140" y2="33" stroke="#16a34a" stroke-width="3"/><text x="146" y="37" fill="#f8fafc" font-size="11.5">OUT → GPIO 17</text>
+  </g>
+
+  <!-- =================================================================== -->
+  <!-- PANEL 1: OPTION 1 (RECOMMENDED - 3.3V SUPPLY)                       -->
+  <!-- =================================================================== -->
+  <rect x="24" y="100" width="1352" height="365" rx="12" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5" filter="url(#shadow)"/>
+  <rect x="24" y="100" width="1352" height="36" rx="12" fill="#ecfdf5"/>
+  <rect x="24" y="124" width="1352" height="12" fill="#ecfdf5"/>
+  <line x1="24" y1="136" x2="1376" y2="136" stroke="#a7f3d0" stroke-width="1.2"/>
+  <rect x="40" y="108" width="118" height="22" rx="11" fill="#16a34a"/>
+  <text x="99" y="123" text-anchor="middle" fill="#ffffff" font-size="11.5" font-weight="700">RECOMMENDED</text>
+  <text x="170" y="124" fill="#065f46" font-size="16" font-weight="700">Option 1: Power Module from +3.3V (Direct GPIO — No Level Shifter Needed)</text>
+  <text x="1355" y="123" text-anchor="end" fill="#047857" font-size="12.5" font-weight="600">Try this first • 100% GPIO-safe</text>
+
+  <!-- 3.5mm Audio Jack (Option 1) -->
+  <g transform="translate(54, 215)">
+    <rect x="0" y="0" width="130" height="110" rx="8" fill="#f1f5f9" stroke="#64748b" stroke-width="1.8"/>
+    <rect x="-12" y="34" width="12" height="42" rx="2" fill="#94a3b8" stroke="#475569" stroke-width="1.5"/>
+    <text x="65" y="24" text-anchor="middle" fill="#0f172a" font-size="13" font-weight="700">3.5mm Audio In</text>
+    <text x="65" y="42" text-anchor="middle" fill="#475569" font-size="11">(Tape / Phone / PC)</text>
+    <!-- Tip & Sleeve contacts -->
+    <circle cx="130" cy="64" r="4.5" fill="#2563eb"/>
+    <text x="118" y="68" text-anchor="end" fill="#1d4ed8" font-size="11.5" font-weight="700">Tip (L/R)</text>
+    <circle cx="130" cy="92" r="4.5" fill="#1e293b"/>
+    <text x="118" y="96" text-anchor="end" fill="#1e293b" font-size="11.5" font-weight="700">Sleeve (GND)</text>
+  </g>
+
+  <!-- Option 1 Conditioning Network -->
+  <!-- Audio Tip -> C1 -> Bias Node -> Module IN -->
+  <line x1="184" y1="279" x2="238" y2="279" stroke="#2563eb" stroke-width="2.4"/>
+  <use href="#cap-h" x="238" y="279"/>
+  <text x="263" y="258" text-anchor="middle" fill="#0369a1" font-size="12.5" font-weight="700">C1</text>
+  <text x="263" y="306" text-anchor="middle" fill="#475569" font-size="11.5">1–10 µF</text>
+  <text x="263" y="320" text-anchor="middle" fill="#64748b" font-size="10.5">(non-pol.)</text>
+
+  <!-- Wire C1 to Bias Node (x=340, y=279) and on to Module IN (x=540, y=279) -->
+  <line x1="288" y1="279" x2="540" y2="279" stroke="#2563eb" stroke-width="2.4"/>
+  <circle cx="340" cy="279" r="4.5" fill="#2563eb"/>
+
+  <!-- R1 (100k) from +3.3V rail (y=170) down to Bias Node (340, 279) -->
+  <line x1="340" y1="170" x2="340" y2="195" stroke="#dc2626" stroke-width="2.2"/>
+  <use href="#res-v" x="340" y="195"/>
+  <line x1="340" y1="255" x2="340" y2="279" stroke="#2563eb" stroke-width="2.2"/>
+  <text x="354" y="218" fill="#92400e" font-size="12" font-weight="700">R1: 100 kΩ</text>
+  <text x="354" y="233" fill="#64748b" font-size="10.5">(to +3.3V)</text>
+
+  <!-- R2 (47k) from Bias Node (340, 279) down to GND rail (y=395) -->
+  <line x1="340" y1="279" x2="340" y2="305" stroke="#2563eb" stroke-width="2.2"/>
+  <use href="#res-v" x="340" y="305"/>
+  <line x1="340" y1="365" x2="340" y2="395" stroke="#1e293b" stroke-width="2.2"/>
+  <text x="354" y="330" fill="#92400e" font-size="12" font-weight="700">R2: 47 kΩ</text>
+  <text x="354" y="345" fill="#64748b" font-size="10.5">(to GND)</text>
+
+  <!-- Bias badge -->
+  <rect x="372" y="246" width="104" height="24" rx="5" fill="#eff6ff" stroke="#93c5fd"/>
+  <text x="424" y="262" text-anchor="middle" fill="#1d4ed8" font-size="11.5" font-weight="700">~1.05V DC bias</text>
+
+  <!-- +3.3V Rail (Option 1) -->
+  <line x1="340" y1="170" x2="1080" y2="170" stroke="#dc2626" stroke-width="2.6"/>
+  <circle cx="340" cy="170" r="4" fill="#dc2626"/>
+  <!-- Tap down to Module VCC (x=540, y=224) -->
+  <line x1="505" y1="170" x2="505" y2="224" stroke="#dc2626" stroke-width="2.4"/>
+  <line x1="505" y1="224" x2="540" y2="224" stroke="#dc2626" stroke-width="2.4"/>
+  <circle cx="505" cy="170" r="4" fill="#dc2626"/>
+  <text x="418" y="162" fill="#dc2626" font-size="12" font-weight="700">+3.3V Rail (from Pi Pin 1)</text>
+
+  <!-- GND Rail (Option 1) -->
+  <line x1="184" y1="307" x2="206" y2="307" stroke="#1e293b" stroke-width="2.2"/>
+  <line x1="206" y1="307" x2="206" y2="395" stroke="#1e293b" stroke-width="2.2"/>
+  <line x1="206" y1="395" x2="1080" y2="395" stroke="#1e293b" stroke-width="2.6"/>
+  <circle cx="340" cy="395" r="4" fill="#1e293b"/>
+  <!-- Tap up to Module GND (x=540, y=252) -->
+  <line x1="485" y1="395" x2="485" y2="252" stroke="#1e293b" stroke-width="2.2" stroke-dasharray="none"/>
+  <line x1="485" y1="252" x2="540" y2="252" stroke="#1e293b" stroke-width="2.2"/>
+  <circle cx="485" cy="395" r="4" fill="#1e293b"/>
+  <use href="#gnd" x="260" y="395"/>
+
+  <!-- BUCCK_LM393_JM_V1.1 Module (Option 1) -->
+  <g transform="translate(540, 192)">
+    <rect x="0" y="0" width="270" height="176" rx="8" fill="#1e3a8a" stroke="#172554" stroke-width="2" filter="url(#shadow)"/>
+    <text x="135" y="20" text-anchor="middle" fill="#ffffff" font-size="12.5" font-weight="700">BUCCK_LM393_JM_V1.1</text>
+    <text x="135" y="35" text-anchor="middle" fill="#93c5fd" font-size="10.5">Usinainfo 8766 (VCC = 3.3V)</text>
+
+    <!-- Left Header Pins -->
+    <circle cx="0" cy="32" r="5" fill="#fbbf24" stroke="#1e293b" stroke-width="1.2"/>
+    <text x="12" y="36" fill="#fef08a" font-size="11.5" font-weight="700">VCC</text>
+
+    <circle cx="0" cy="60" r="5" fill="#fbbf24" stroke="#1e293b" stroke-width="1.2"/>
+    <text x="12" y="64" fill="#e2e8f0" font-size="11.5" font-weight="700">GND</text>
+
+    <circle cx="0" cy="87" r="5" fill="#fbbf24" stroke="#1e293b" stroke-width="1.2"/>
+    <text x="12" y="91" fill="#93c5fd" font-size="11.5" font-weight="700">IN</text>
+
+    <!-- LM393 IC -->
+    <rect x="78" y="54" width="66" height="48" rx="3" fill="#0f172a" stroke="#64748b" stroke-width="1.5"/>
+    <circle cx="88" cy="64" r="3" fill="#475569"/>
+    <text x="111" y="82" text-anchor="middle" fill="#f8fafc" font-size="11.5" font-weight="700">LM393</text>
+
+    <!-- Trimpot -->
+    <rect x="164" y="52" width="44" height="44" rx="4" fill="#0284c7" stroke="#e0f2fe" stroke-width="1.5"/>
+    <circle cx="186" cy="74" r="11" fill="#f8fafc" stroke="#0369a1" stroke-width="1.5"/>
+    <line x1="179" y1="67" x2="193" y2="81" stroke="#475569" stroke-width="2.5"/>
+    <text x="186" y="110" text-anchor="middle" fill="#e0f2fe" font-size="10.5" font-weight="600">Trimpot</text>
+    <text x="186" y="123" text-anchor="middle" fill="#fde047" font-size="10.5" font-weight="700">Set C ≈ 1.05V</text>
+
+    <!-- Test Pad C & LEDs -->
+    <circle cx="96" cy="136" r="6" fill="#fbbf24" stroke="#ffffff" stroke-width="1.5"/>
+    <text x="110" y="140" fill="#fde047" font-size="11" font-weight="700">Pad C (Vref)</text>
+
+    <circle cx="226" cy="64" r="5" fill="#ef4444" stroke="#ffffff" stroke-width="1"/>
+    <text x="236" y="68" fill="#fca5a5" font-size="9.5">PWR</text>
+    <circle cx="226" cy="84" r="5" fill="#22c55e" stroke="#ffffff" stroke-width="1"/>
+    <text x="236" y="88" fill="#86efac" font-size="9.5">OUT</text>
+
+    <!-- Right Output Pin -->
+    <circle cx="270" cy="136" r="5" fill="#fbbf24" stroke="#1e293b" stroke-width="1.2"/>
+    <text x="258" y="140" text-anchor="end" fill="#86efac" font-size="11.5" font-weight="700">OUT (D)</text>
+  </g>
+
+  <!-- OUT (D) -> R3 (1k optional) -> Pi GPIO 17 -->
+  <line x1="810" y1="328" x2="880" y2="328" stroke="#16a34a" stroke-width="2.5"/>
+  <use href="#res-h" x="880" y="328"/>
+  <text x="910" y="313" text-anchor="middle" fill="#92400e" font-size="12" font-weight="700">R3: 1 kΩ</text>
+  <text x="910" y="348" text-anchor="middle" fill="#64748b" font-size="10.5">(optional protection)</text>
+  <line x1="940" y1="328" x2="1080" y2="328" stroke="#16a34a" stroke-width="2.5"/>
+
+  <!-- Raspberry Pi Zero 2W GPIO Header (Option 1) -->
+  <g transform="translate(1080, 152)">
+    <rect x="0" y="0" width="268" height="270" rx="10" fill="#14532d" stroke="#052e16" stroke-width="2" filter="url(#shadow)"/>
+
+    <!-- Pin 1 (+3.3V) at y=18 aligns with +3.3V rail y=170 (152+18=170) -->
+    <rect x="12" y="4" width="242" height="28" rx="5" fill="#991b1b" stroke="#f87171" stroke-width="1.4"/>
+    <text x="22" y="23" fill="#fecaca" font-size="12" font-weight="700">Pin 1</text>
+    <text x="82" y="23" fill="#ffffff" font-size="12.5" font-weight="700">+3.3V Power</text>
+    <circle cx="0" cy="18" r="5.5" fill="#dc2626" stroke="#ffffff" stroke-width="1.5"/>
+
+    <text x="134" y="53" text-anchor="middle" fill="#ffffff" font-size="13.5" font-weight="700">Raspberry Pi Zero 2W</text>
+    <text x="134" y="69" text-anchor="middle" fill="#86efac" font-size="11">40-Pin GPIO Header (3.3V Logic)</text>
+
+    <rect x="12" y="80" width="242" height="68" rx="6" fill="#166534" stroke="#22c55e" stroke-opacity="0.3"/>
+    <text x="133" y="99" text-anchor="middle" fill="#fde047" font-size="11.5" font-family="monospace" font-weight="700">cassette-gpio-pin = 17</text>
+    <text x="133" y="117" text-anchor="middle" fill="#bbf7d0" font-size="11">Pluggable: GPIO cassette (1-bit)</text>
+    <text x="133" y="135" text-anchor="middle" fill="#bbf7d0" font-size="11">Device: /dev/gpiochip0</text>
+
+    <!-- Pin 11 (GPIO 17) at y=176 aligns with OUT wire y=328 (152+176=328) -->
+    <rect x="12" y="158" width="242" height="36" rx="5" fill="#15803d" stroke="#4ade80" stroke-width="1.5"/>
+    <circle cx="0" cy="176" r="5.5" fill="#16a34a" stroke="#ffffff" stroke-width="1.5"/>
+    <text x="22" y="180" fill="#bbf7d0" font-size="12" font-weight="700">Pin 11</text>
+    <text x="82" y="180" fill="#ffffff" font-size="12.5" font-weight="700">GPIO 17 (Cassette In)</text>
+
+    <!-- Pin 9 (GND) at y=243 aligns with GND rail y=395 (152+243=395) -->
+    <rect x="12" y="225" width="242" height="34" rx="5" fill="#1e293b" stroke="#94a3b8" stroke-width="1.5"/>
+    <circle cx="0" cy="243" r="5.5" fill="#334155" stroke="#ffffff" stroke-width="1.5"/>
+    <text x="22" y="247" fill="#cbd5e1" font-size="12" font-weight="700">Pin 9</text>
+    <text x="82" y="247" fill="#ffffff" font-size="12.5" font-weight="700">GND (Common Ground)</text>
+  </g>
+
+
+  <!-- =================================================================== -->
+  <!-- PANEL 2: OPTION 2 (FALLBACK - 5V SUPPLY + OUTPUT VOLTAGE DIVIDER)   -->
+  <!-- =================================================================== -->
+  <rect x="24" y="482" width="1352" height="365" rx="12" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5" filter="url(#shadow)"/>
+  <rect x="24" y="482" width="1352" height="36" rx="12" fill="#fff7ed"/>
+  <rect x="24" y="506" width="1352" height="12" fill="#fff7ed"/>
+  <line x1="24" y1="518" x2="1376" y2="518" stroke="#fed7aa" stroke-width="1.2"/>
+  <rect x="40" y="490" width="96" height="22" rx="11" fill="#ea580c"/>
+  <text x="88" y="505" text-anchor="middle" fill="#ffffff" font-size="11.5" font-weight="700">FALLBACK</text>
+  <text x="148" y="506" fill="#9a3412" font-size="16" font-weight="700">Option 2: Power Module from +5V (Requires Output Voltage Divider on OUT → GPIO 17)</text>
+  <text x="1355" y="505" text-anchor="end" fill="#c2410c" font-size="12.5" font-weight="600">Use only if module won't switch at 3.3V</text>
+
+  <!-- 3.5mm Audio Jack (Option 2) -->
+  <g transform="translate(54, 597)">
+    <rect x="0" y="0" width="130" height="110" rx="8" fill="#f1f5f9" stroke="#64748b" stroke-width="1.8"/>
+    <rect x="-12" y="34" width="12" height="42" rx="2" fill="#94a3b8" stroke="#475569" stroke-width="1.5"/>
+    <text x="65" y="24" text-anchor="middle" fill="#0f172a" font-size="13" font-weight="700">3.5mm Audio In</text>
+    <text x="65" y="42" text-anchor="middle" fill="#475569" font-size="11">(Tape / Phone / PC)</text>
+    <circle cx="130" cy="64" r="4.5" fill="#2563eb"/>
+    <text x="118" y="68" text-anchor="end" fill="#1d4ed8" font-size="11.5" font-weight="700">Tip (L/R)</text>
+    <circle cx="130" cy="92" r="4.5" fill="#1e293b"/>
+    <text x="118" y="96" text-anchor="end" fill="#1e293b" font-size="11.5" font-weight="700">Sleeve (GND)</text>
+  </g>
+
+  <!-- Option 2 Conditioning Network -->
+  <line x1="184" y1="661" x2="238" y2="661" stroke="#2563eb" stroke-width="2.4"/>
+  <use href="#cap-h" x="238" y="661"/>
+  <text x="263" y="640" text-anchor="middle" fill="#0369a1" font-size="12.5" font-weight="700">C1</text>
+  <text x="263" y="688" text-anchor="middle" fill="#475569" font-size="11.5">1–10 µF</text>
+  <text x="263" y="702" text-anchor="middle" fill="#64748b" font-size="10.5">(non-pol.)</text>
+
+  <line x1="288" y1="661" x2="540" y2="661" stroke="#2563eb" stroke-width="2.4"/>
+  <circle cx="340" cy="661" r="4.5" fill="#2563eb"/>
+
+  <!-- R1 (100k) from +5V rail (y=552) down to Bias Node (340, 661) -->
+  <line x1="340" y1="552" x2="340" y2="577" stroke="#ea580c" stroke-width="2.2"/>
+  <use href="#res-v" x="340" y="577"/>
+  <line x1="340" y1="637" x2="340" y2="661" stroke="#2563eb" stroke-width="2.2"/>
+  <text x="354" y="600" fill="#92400e" font-size="12" font-weight="700">R1: 100 kΩ</text>
+  <text x="354" y="615" fill="#64748b" font-size="10.5">(to +5V)</text>
+
+  <!-- R2 (68k) from Bias Node (340, 661) down to GND rail (y=777) -->
+  <line x1="340" y1="661" x2="340" y2="687" stroke="#2563eb" stroke-width="2.2"/>
+  <use href="#res-v" x="340" y="687"/>
+  <line x1="340" y1="747" x2="340" y2="777" stroke="#1e293b" stroke-width="2.2"/>
+  <text x="354" y="712" fill="#92400e" font-size="12" font-weight="700">R2: 68 kΩ</text>
+  <text x="354" y="727" fill="#64748b" font-size="10.5">(to GND)</text>
+
+  <!-- Bias badge -->
+  <rect x="372" y="628" width="104" height="24" rx="5" fill="#eff6ff" stroke="#93c5fd"/>
+  <text x="424" y="644" text-anchor="middle" fill="#1d4ed8" font-size="11.5" font-weight="700">~2.0V DC bias</text>
+
+  <!-- +5V Rail (Option 2) -->
+  <line x1="340" y1="552" x2="1080" y2="552" stroke="#ea580c" stroke-width="2.6"/>
+  <circle cx="340" cy="552" r="4" fill="#ea580c"/>
+  <line x1="505" y1="552" x2="505" y2="606" stroke="#ea580c" stroke-width="2.4"/>
+  <line x1="505" y1="606" x2="540" y2="606" stroke="#ea580c" stroke-width="2.4"/>
+  <circle cx="505" cy="552" r="4" fill="#ea580c"/>
+  <text x="418" y="544" fill="#c2410c" font-size="12" font-weight="700">+5V Rail (from Pi Pin 2)</text>
+
+  <!-- GND Rail (Option 2) -->
+  <line x1="184" y1="689" x2="206" y2="689" stroke="#1e293b" stroke-width="2.2"/>
+  <line x1="206" y1="689" x2="206" y2="777" stroke="#1e293b" stroke-width="2.2"/>
+  <line x1="206" y1="777" x2="1080" y2="777" stroke="#1e293b" stroke-width="2.6"/>
+  <circle cx="340" cy="777" r="4" fill="#1e293b"/>
+  <line x1="485" y1="777" x2="485" y2="634" stroke="#1e293b" stroke-width="2.2"/>
+  <line x1="485" y1="634" x2="540" y2="634" stroke="#1e293b" stroke-width="2.2"/>
+  <circle cx="485" cy="777" r="4" fill="#1e293b"/>
+  <use href="#gnd" x="260" y="777"/>
+
+  <!-- BUCCK_LM393_JM_V1.1 Module (Option 2) -->
+  <g transform="translate(540, 574)">
+    <rect x="0" y="0" width="270" height="176" rx="8" fill="#1e3a8a" stroke="#172554" stroke-width="2" filter="url(#shadow)"/>
+    <text x="135" y="20" text-anchor="middle" fill="#ffffff" font-size="12.5" font-weight="700">BUCCK_LM393_JM_V1.1</text>
+    <text x="135" y="35" text-anchor="middle" fill="#fdba74" font-size="10.5">Usinainfo 8766 (VCC = 5V)</text>
+
+    <circle cx="0" cy="32" r="5" fill="#fbbf24" stroke="#1e293b" stroke-width="1.2"/>
+    <text x="12" y="36" fill="#fdba74" font-size="11.5" font-weight="700">VCC</text>
+
+    <circle cx="0" cy="60" r="5" fill="#fbbf24" stroke="#1e293b" stroke-width="1.2"/>
+    <text x="12" y="64" fill="#e2e8f0" font-size="11.5" font-weight="700">GND</text>
+
+    <circle cx="0" cy="87" r="5" fill="#fbbf24" stroke="#1e293b" stroke-width="1.2"/>
+    <text x="12" y="91" fill="#93c5fd" font-size="11.5" font-weight="700">IN</text>
+
+    <rect x="78" y="54" width="66" height="48" rx="3" fill="#0f172a" stroke="#64748b" stroke-width="1.5"/>
+    <circle cx="88" cy="64" r="3" fill="#475569"/>
+    <text x="111" y="82" text-anchor="middle" fill="#f8fafc" font-size="11.5" font-weight="700">LM393</text>
+
+    <rect x="164" y="52" width="44" height="44" rx="4" fill="#0284c7" stroke="#e0f2fe" stroke-width="1.5"/>
+    <circle cx="186" cy="74" r="11" fill="#f8fafc" stroke="#0369a1" stroke-width="1.5"/>
+    <line x1="179" y1="67" x2="193" y2="81" stroke="#475569" stroke-width="2.5"/>
+    <text x="174" y="110" text-anchor="middle" fill="#e0f2fe" font-size="10.5" font-weight="600">Trimpot</text>
+    <text x="174" y="123" text-anchor="middle" fill="#fde047" font-size="10.5" font-weight="700">Set C ≈ 2.0V</text>
+
+    <circle cx="96" cy="136" r="6" fill="#fbbf24" stroke="#ffffff" stroke-width="1.5"/>
+    <text x="110" y="140" fill="#fde047" font-size="11" font-weight="700">Pad C (Vref)</text>
+
+    <circle cx="226" cy="64" r="5" fill="#ef4444" stroke="#ffffff" stroke-width="1"/>
+    <text x="236" y="68" fill="#fca5a5" font-size="9.5">PWR</text>
+    <circle cx="226" cy="84" r="5" fill="#22c55e" stroke="#ffffff" stroke-width="1"/>
+    <text x="236" y="88" fill="#86efac" font-size="9.5">OUT</text>
+
+    <circle cx="270" cy="112" r="5" fill="#fbbf24" stroke="#1e293b" stroke-width="1.2"/>
+    <text x="258" y="116" text-anchor="end" fill="#86efac" font-size="11.5" font-weight="700">OUT (D)</text>
+  </g>
+
+  <!-- Output Voltage Divider: OUT (810, 686) -> R3 (10k) -> Junction (940, 686) -> GPIO 17 (1080, 686) -->
+  <!--                                                        |-> R4 (15k) -> GND (940, 777) -->
+  <line x1="810" y1="686" x2="845" y2="686" stroke="#ea580c" stroke-width="2.5"/>
+  <use href="#res-h" x="845" y="686"/>
+  <text x="875" y="672" text-anchor="middle" fill="#92400e" font-size="12" font-weight="700">R3: 10 kΩ</text>
+
+  <line x1="905" y1="686" x2="1080" y2="686" stroke="#16a34a" stroke-width="2.5"/>
+  <circle cx="940" cy="686" r="4.5" fill="#16a34a"/>
+
+  <line x1="940" y1="686" x2="940" y2="700" stroke="#16a34a" stroke-width="2.2"/>
+  <use href="#res-v" x="940" y="700"/>
+  <line x1="940" y1="760" x2="940" y2="777" stroke="#1e293b" stroke-width="2.2"/>
+  <circle cx="940" cy="777" r="4" fill="#1e293b"/>
+  <text x="954" y="727" fill="#92400e" font-size="12" font-weight="700">R4: 15 kΩ</text>
+  <text x="954" y="742" fill="#64748b" font-size="10.5">(to GND)</text>
+
+  <rect x="948" y="653" width="122" height="24" rx="5" fill="#f0fdf4" stroke="#86efac"/>
+  <text x="1009" y="669" text-anchor="middle" fill="#15803d" font-size="11.5" font-weight="700">≤ 3.0V (GPIO safe)</text>
+
+  <!-- Caution Box -->
+  <rect x="822" y="574" width="245" height="46" rx="6" fill="#fef2f2" stroke="#ef4444" stroke-width="1.5"/>
+  <text x="944" y="593" text-anchor="middle" fill="#b91c1c" font-size="11.5" font-weight="700">CAUTION: 5V Mode</text>
+  <text x="944" y="610" text-anchor="middle" fill="#991b1b" font-size="11">NEVER wire 5V OUT directly to GPIO!</text>
+
+  <!-- Raspberry Pi Zero 2W GPIO Header (Option 2) -->
+  <g transform="translate(1080, 534)">
+    <rect x="0" y="0" width="268" height="270" rx="10" fill="#14532d" stroke="#052e16" stroke-width="2" filter="url(#shadow)"/>
+
+    <!-- Pin 2 (+5V) at y=18 aligns with +5V rail y=552 (534+18=552) -->
+    <rect x="12" y="4" width="242" height="28" rx="5" fill="#9a3412" stroke="#fb923c" stroke-width="1.4"/>
+    <text x="22" y="23" fill="#fed7aa" font-size="12" font-weight="700">Pin 2</text>
+    <text x="82" y="23" fill="#ffffff" font-size="12.5" font-weight="700">+5V Power</text>
+    <circle cx="0" cy="18" r="5.5" fill="#ea580c" stroke="#ffffff" stroke-width="1.5"/>
+
+    <text x="134" y="56" text-anchor="middle" fill="#ffffff" font-size="13.5" font-weight="700">Raspberry Pi Zero 2W</text>
+    <text x="134" y="73" text-anchor="middle" fill="#86efac" font-size="11">40-Pin GPIO Header (3.3V Logic)</text>
+
+    <rect x="12" y="88" width="242" height="46" rx="6" fill="#166534" stroke="#22c55e" stroke-opacity="0.3"/>
+    <text x="133" y="107" text-anchor="middle" fill="#dcfce7" font-size="11">Verify junction voltage ≤ 3.3V</text>
+    <text x="133" y="123" text-anchor="middle" fill="#fde047" font-size="11" font-weight="600">with multimeter before connecting</text>
+
+    <!-- Pin 11 (GPIO 17) at y=152 aligns with divider output y=686 (534+152=686) -->
+    <rect x="12" y="136" width="242" height="36" rx="5" fill="#15803d" stroke="#4ade80" stroke-width="1.5"/>
+    <circle cx="0" cy="152" r="5.5" fill="#16a34a" stroke="#ffffff" stroke-width="1.5"/>
+    <text x="22" y="158" fill="#bbf7d0" font-size="12" font-weight="700">Pin 11</text>
+    <text x="82" y="158" fill="#ffffff" font-size="12.5" font-weight="700">GPIO 17 (Cassette In)</text>
+
+    <!-- Pin 9 (GND) at y=243 aligns with GND rail y=777 (534+243=777) -->
+    <rect x="12" y="225" width="242" height="34" rx="5" fill="#1e293b" stroke="#94a3b8" stroke-width="1.5"/>
+    <circle cx="0" cy="243" r="5.5" fill="#334155" stroke="#ffffff" stroke-width="1.5"/>
+    <text x="22" y="247" fill="#cbd5e1" font-size="12" font-weight="700">Pin 9</text>
+    <text x="82" y="247" fill="#ffffff" font-size="12.5" font-weight="700">GND (Common Ground)</text>
+  </g>
+
+  <!-- =================================================================== -->
+  <!-- FOOTER: QUICK CALIBRATION CHECKLIST                                 -->
+  <!-- =================================================================== -->
+  <rect x="24" y="862" width="1352" height="44" rx="8" fill="#0f172a"/>
+  <text x="44" y="889" fill="#fde047" font-size="11.5" font-weight="700">Calibration:</text>
+  <text x="122" y="889" fill="#e2e8f0" font-size="11.5">1. With no audio, measure DC at IN (~1.05V Opt 1 / ~2.0V Opt 2).  2. Adjust trimpot until Pad C matches IN (LED just stops flickering).  3. In openMSX: F10 → Connectors → Cassette Port → GPIO cassette (1-bit), check ~2400 Hz.</text>
+</svg>

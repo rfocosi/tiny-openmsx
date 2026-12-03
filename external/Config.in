@@ -1,0 +1,4 @@
+menu "Tiny-openMSX Packages"
+	source "$BR2_EXTERNAL_TINY_OPENMSX_PATH/package/openmsx/Config.in"
+	source "$BR2_EXTERNAL_TINY_OPENMSX_PATH/package/wsdd2/Config.in"
+endmenu

@@ -1,0 +1,8 @@
+# Ensure non-root 'tiny' user (groups: audio, video, input) has rw access to
+# ALSA playback/capture/control/timer/seq, DRM/KMS/FB, input, and HID gamepads.
+SUBSYSTEM=="sound", GROUP="audio", MODE="0660"
+SUBSYSTEM=="drm", GROUP="video", MODE="0660"
+SUBSYSTEM=="graphics", GROUP="video", MODE="0660"
+SUBSYSTEM=="input", GROUP="input", MODE="0660"
+SUBSYSTEM=="hidraw", GROUP="input", MODE="0660"
+SUBSYSTEM=="gpio", KERNEL=="gpiochip*", GROUP="input", MODE="0660"

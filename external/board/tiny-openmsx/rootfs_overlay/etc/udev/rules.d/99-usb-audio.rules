@@ -1,0 +1,3 @@
+# Initialize USB audio capture interfaces (e.g. C-Media / Intel 8086:0808
+# USB PnP Sound Device) for clean MSX cassette audio input on boot or hotplug.
+SUBSYSTEM=="sound", ACTION=="add|change", KERNEL=="controlC[0-9]*", ATTRS{idVendor}=="?*", RUN+="/usr/libexec/usb-audio-init.sh %n"

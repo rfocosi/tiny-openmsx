@@ -1,0 +1,127 @@
+--- a/src/file/FilePoolCore.hh
++++ b/src/file/FilePoolCore.hh
+@@ -17,6 +17,7 @@
+ #include <functional>
+ #include <string>
+ #include <string_view>
++#include <utility>
+ #include <vector>
+ 
+ namespace openmsx {
+@@ -173,6 +174,7 @@
+ 	Sha1Index sha1Index; // entries accessible via sha1, sorted on 'CompareSha1'
+ 	FilenameIndex filenameIndex{FilenameIndexHash(pool), FilenameIndexEqual(pool)}; // accessible via filename
+ 
++	std::vector<std::pair<std::string, uint64_t>> lastFullScan;
+ 	bool stop = false; // abort long search (set via reportProgress callback)
+ 	bool needWrite = false; // dirty '.filecache'? write on exit
+ 
+--- a/src/file/FilePoolCore.cc
++++ b/src/file/FilePoolCore.cc
+@@ -254,15 +254,33 @@
+ 
+ 	for (const auto& [path, types] : getDirectories()) {
+ 		if ((types & fileType) != FileType::NONE) {
+-			result = scanDirectory(sha1sum, FileOperations::expandTilde(std::string(path)), path, progress);
++			auto expandedPath = FileOperations::expandTilde(std::string(path));
++			auto scanIt = std::ranges::find(lastFullScan, expandedPath, &std::pair<std::string, uint64_t>::first);
++			if (scanIt != lastFullScan.end() && (Timer::getTime() - scanIt->second) < 5'000'000) {
++				continue;
++			}
++			result = scanDirectory(sha1sum, expandedPath, path, progress);
+ 			if (result.file.is_open()) {
+ 				if (progress.printed) {
+ 					reportProgress(tmpStrCat("Found file with sha1sum ", sha1sum), 1.0f);
+ 				}
+ 				return result;
+ 			}
++			if (!stop) {
++				auto now = Timer::getTime();
++				if (scanIt != lastFullScan.end()) {
++					scanIt->second = now;
++				} else {
++					lastFullScan.emplace_back(std::move(expandedPath), now);
++				}
++			}
+ 		}
+ 	}
++
++	if (needWrite) {
++		writeSha1sums();
++		needWrite = false;
++	}
+ 
+ 	if (progress.printed) {
+ 		reportProgress(tmpStrCat("Did not find file with sha1sum ", sha1sum), 1.0f);
+--- a/src/imgui/ImGuiMachine.cc
++++ b/src/imgui/ImGuiMachine.cc
+@@ -297,6 +297,13 @@
+ 				im::Combo("##defaultMachine", currentDefaultDisplay.c_str(), [&]{
++					bool didTestThisFrame = false;
+ 					for (auto& info: allMachines) {
+-						bool ok = getTestResult(info).empty();
++						bool ok = true;
++						if (info.testResult) {
++							ok = info.testResult->empty();
++						} else if (!didTestThisFrame) {
++							didTestThisFrame = true;
++							ok = getTestResult(info).empty();
++						}
+ 						im::StyleColor(!ok, ImGuiCol_Text, getColor(imColor::ERROR), [&]{
+ 							if (ImGui::Selectable(info.displayName.c_str())) {
+ 								reactor.getDefaultMachineSetting().setValue(TclObject(info.configName));
+@@ -850,8 +857,15 @@
+ 			ImGui::Separator();
+ 		}
+ 
++		bool didTestThisFrame = false;
+ 		auto showMachine = [&](MachineInfo& info, bool doubleClickToSelect) {
+-			bool ok = getTestResult(info).empty();
++			bool ok = true;
++			if (info.testResult) {
++				ok = info.testResult->empty();
++			} else if (!didTestThisFrame) {
++				didTestThisFrame = true;
++				ok = getTestResult(info).empty();
++			}
+ 			im::StyleColor(!ok, ImGuiCol_Text, getColor(imColor::ERROR), [&]{
+ 				bool selected = info.configName == newMachineConfig;
+ 				if (ImGui::Selectable(info.displayName.c_str(), selected,
+--- a/src/imgui/ImGuiMedia.cc
++++ b/src/imgui/ImGuiMedia.cc
+@@ -583,9 +583,16 @@
+ 				float width = 40.0f * ImGui::GetFontSize();
+ 				float height = (10.25f + (anyNonWorking ? 1 : 0)) * ImGui::GetTextLineHeightWithSpacing();
+ 				im::ListBox("##list", {width, height}, [&]{
++					bool didTestThisFrame = false;
+ 					im::ListClipper(filteredExtensions.size(), [&](int i) {
+ 						auto& ext = allExtensions[filteredExtensions[i]];
+-						bool ok = getTestResult(ext).empty();
++						bool ok = true;
++						if (ext.testResult) {
++							ok = ext.testResult->empty();
++						} else if (!didTestThisFrame) {
++							didTestThisFrame = true;
++							ok = getTestResult(ext).empty();
++						}
+ 						im::StyleColor(!ok, ImGuiCol_Text, getColor(imColor::ERROR), [&]{
+ 							if (ImGui::Selectable(ext.displayName.c_str())) {
+ 								group.edit.name = ext.configName;
+@@ -1413,9 +1420,16 @@
+ 		applyComboFilter("Type", info.filterType, allExtensions, filteredExtensions);
+ 		applyDisplayNameFilter(info.filterString, allExtensions, filteredExtensions);
+ 
++		bool didTestThisFrame = false;
+ 		im::ListClipper(filteredExtensions.size(), [&](int i) {
+ 			auto& ext = allExtensions[filteredExtensions[i]];
+-			bool ok = getTestResult(ext).empty();
++			bool ok = true;
++			if (ext.testResult) {
++				ok = ext.testResult->empty();
++			} else if (!didTestThisFrame) {
++				didTestThisFrame = true;
++				ok = getTestResult(ext).empty();
++			}
+ 			im::StyleColor(!ok, ImGuiCol_Text, getColor(imColor::ERROR), [&]{
+ 				auto extName = strCat("ext", char('a' + cartNum));
+ 				if (ImGui::Selectable(ext.displayName.c_str(), item.name == (itemToShowAsSelected ? *itemToShowAsSelected : ext.configName))) {

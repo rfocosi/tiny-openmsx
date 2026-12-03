@@ -1,0 +1,121 @@
+#!/bin/sh
+export PATH=/sbin:/bin:/usr/sbin:/usr/bin
+export HOME=/tiny-openmsx
+
+# 1. Mount core virtual filesystems
+mount -t proc proc /proc 2>/dev/null || true
+mount -t sysfs sysfs /sys 2>/dev/null || true
+mount -t devtmpfs devtmpfs /dev 2>/dev/null || true
+mkdir -p /dev/pts /dev/shm /tmp /run /var/run
+mount -t devpts devpts /dev/pts 2>/dev/null || true
+mount -t tmpfs tmpfs /dev/shm 2>/dev/null || true
+chmod 1777 /dev/shm
+mount -t tmpfs tmpfs /tmp 2>/dev/null || true
+chmod 1777 /tmp
+mount -t tmpfs tmpfs /run 2>/dev/null || true
+
+# Set hostname from /etc/hostname (required for wsdd2 / SMB discovery)
+[ -f /etc/hostname ] && hostname -F /etc/hostname 2>/dev/null || true
+
+if [ -f /etc/shadow.default ] && [ ! -f /tmp/shadow ]; then
+    cp /etc/shadow.default /tmp/shadow
+    chmod 600 /tmp/shadow
+fi
+
+# Silence kernel console output
+echo 0 > /proc/sys/kernel/printk 2>/dev/null || true
+
+# 2. Start eudev so SDL2/libudev discovers keyboards, mice, and gamepads
+/sbin/udevd --daemon
+/sbin/udevadm trigger --type=subsystems --action=add
+/sbin/udevadm trigger --type=devices --action=add
+/sbin/udevadm settle --timeout=2
+
+# Load vc4 DRM/FB driver if built as module
+modprobe vc4 2>/dev/null || true
+
+# 3. Wait briefly (up to 2s) for /dev/fb0 and display minimal MSX2+ splash
+i=0
+while [ ! -e /dev/fb0 ] && [ "$i" -lt 40 ]; do
+    usleep 50000 2>/dev/null || sleep 1
+    i=$((i + 1))
+done
+if [ -e /dev/fb0 ] && [ -x /usr/bin/fbv ]; then
+    /usr/bin/fbv -c -u -i /usr/share/tiny-openmsx/splash.png </dev/null >/dev/null 2>&1 &
+fi
+
+# Ensure vc4 DRM/KMS driver is loaded and wait up to 5s for /dev/dri/card0
+modprobe vc4 2>/dev/null || true
+i=0
+while [ ! -e /dev/dri/card0 ] && [ "$i" -lt 100 ]; do
+    usleep 50000 2>/dev/null || sleep 1
+    i=$((i + 1))
+done
+
+# Ensure static and early device nodes have group rw for non-root 'tiny' user
+find /dev/snd -type c -exec chgrp audio {} + -exec chmod 0660 {} + 2>/dev/null || true
+find /dev/dri -type c -exec chgrp video {} + -exec chmod 0660 {} + 2>/dev/null || true
+find /dev/input -type c -exec chgrp input {} + -exec chmod 0660 {} + 2>/dev/null || true
+
+# 4. Mount MSXDATA FAT32 partition (RPi: /dev/mmcblk0p3, QEMU virt: /dev/vdb)
+mkdir -p /tiny-openmsx
+DATA_DEV=""
+if [ -b /dev/mmcblk0p3 ]; then
+    DATA_DEV="/dev/mmcblk0p3"
+elif [ -b /dev/vdb ]; then
+    DATA_DEV="/dev/vdb"
+fi
+if [ -n "${DATA_DEV}" ]; then
+    mount -t vfat -o rw,noatime,flush,utf8,shortname=mixed,uid=1000,gid=1000,umask=0022 "${DATA_DEV}" /tiny-openmsx 2>/dev/null || true
+fi
+
+# 5. Ensure HDMI ALSA audio is ready
+if command -v amixer >/dev/null 2>&1; then
+    amixer -q sset PCM 100% unmute 2>/dev/null || true
+fi
+
+# Optional 128 MB LZ4 zram swap safety net (zero SD writes, 0 MB used until needed)
+if modprobe zram 2>/dev/null && [ -e /sys/block/zram0/disksize ] && [ -b /dev/zram0 ]; then
+    echo lz4 > /sys/block/zram0/comp_algorithm 2>/dev/null || true
+    echo 134217728 > /sys/block/zram0/disksize 2>/dev/null && \
+        mkswap /dev/zram0 >/dev/null 2>&1 && \
+        swapon /dev/zram0 2>/dev/null || true
+fi
+
+# 6. Start background Wi-Fi + SSH/SFTP asynchronously (zero boot delay)
+if [ -x /usr/libexec/tiny-openmsx-net.sh ]; then
+    /usr/libexec/tiny-openmsx-net.sh --daemon >/tmp/net.log 2>&1 &
+fi
+
+# Ensure system clock is >= 2026 (RPi Zero 2W has no RTC; MSX2+ RP5C01 requires year >= 1980)
+if [ "$(date +%Y 2>/dev/null || echo 1970)" -lt 2026 ]; then
+    date -s "2026-01-01 00:00:00" >/dev/null 2>&1 || true
+fi
+
+# 7. Launch openMSX in the foreground as non-root user 'tiny'
+EMU_RC=0
+if [ -x /usr/bin/tiny-openmsx-launch ]; then
+    su -s /bin/sh tiny -c /usr/bin/tiny-openmsx-launch || EMU_RC=$?
+fi
+
+# 8. On clean exit, sync & power off; on error, save diagnostics to /tiny-openmsx/last-error.log
+if [ "${EMU_RC}" -eq 0 ]; then
+    sync
+    umount /tmp/ksmbd/msx 2>/dev/null || true
+    umount /media/usb/* 2>/dev/null || true
+    umount /tiny-openmsx 2>/dev/null || true
+    /sbin/poweroff -f
+else
+    {
+        echo "=== openMSX exited with code ${EMU_RC} ==="
+        cat /tmp/openmsx.log 2>/dev/null || true
+        echo "=== DEVICES ==="
+        ls -la /dev/dri /dev/fb* /dev/snd /dev/input 2>&1 || true
+        echo "=== DMESG TAIL ==="
+        dmesg | tail -n 80 2>&1 || true
+    } > /tiny-openmsx/last-error.log 2>/dev/null || true
+    sync
+    cat /tmp/openmsx.log >/dev/tty1 2>/dev/null || true
+    cat /tmp/openmsx.log >&2 2>/dev/null || true
+    while true; do sleep 60; done
+fi
