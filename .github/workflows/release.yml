@@ -38,8 +38,9 @@ jobs:
         run: |
           mkdir -p release
           cp output/images/sdcard.img release/tiny-openmsx.img
-          xz -T0 -6 -k release/tiny-openmsx.img
-          (cd release && sha256sum tiny-openmsx.img tiny-openmsx.img.xz > SHA256SUMS.txt)
+          (cd release && zip -6 tiny-openmsx.img.zip tiny-openmsx.img)
+          xz -T0 -6 release/tiny-openmsx.img
+          (cd release && sha256sum tiny-openmsx.img.zip tiny-openmsx.img.xz > SHA256SUMS.txt)
           ls -lh release/
 
       - name: Publish GitHub Release
@@ -48,7 +49,7 @@ jobs:
         with:
           generate_release_notes: true
           files: |
-            release/tiny-openmsx.img
+            release/tiny-openmsx.img.zip
             release/tiny-openmsx.img.xz
             release/SHA256SUMS.txt
 
