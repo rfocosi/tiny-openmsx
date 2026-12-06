@@ -108,30 +108,35 @@ Because the Linux kernel timestamps every rising and falling edge in the interru
 > [!CAUTION]
 > **3.3V GPIO Safety Warning:** Raspberry Pi GPIO pins are **strictly 3.3V-tolerant**. Never power the comparator/Schmitt trigger from `5V` without a level shifter, and never connect an AC-coupled or unclipped audio signal directly to a GPIO pin without bias + clamping protection.
 
-#### Bill of Materials
+#### Bill of Materials (Bare IC)
 - `C1`: `1 µF – 10 µF` non-polarized (film/ceramic) AC-coupling capacitor
-- `R1`, `R2`: `2 × 100 kΩ` resistors (mid-rail `1.65V` DC bias divider from `3.3V` to `GND`)
-- `U1`: **Option 1 (Best):** `LM393` dual comparator powered from `3.3V` + `R_pullup = 10 kΩ` (to `3.3V`) + `R_hyst = 1 MΩ` (positive feedback hysteresis, ~10–15 mV noise immunity)
-  - **Option 2 (Simplest):** `74HC14` hex Schmitt-trigger inverter powered from `3.3V` (only requires `C1` + `R1`/`R2` bias + `1 kΩ` series protection resistor)
+- `R1`, `R2`: `100 kΩ` (to `3.3V`) and `47 kΩ` (to `GND`) for `~1.05V` DC bias (stays safely below the LM393 `VCC − 2V` common-mode ceiling at `3.3V`), plus an identical `100 kΩ / 47 kΩ` divider for `Vref` (`~1.05V`) on `(-)`
+- `U1`: **Option 1 (Best):** Bare `LM393` dual comparator powered from `3.3V` + `R_pullup = 10 kΩ` (to `3.3V`) + `R_hyst = 1 MΩ` (positive feedback from `OUT` to `(+)`, ~10–15 mV noise immunity)
+  - **Option 2 (Simplest):** `74HC14` hex Schmitt-trigger inverter powered from `3.3V` (requires `C1` + `100 kΩ`/`100 kΩ` `1.65V` bias + `1 kΩ` series protection resistor)
 - `R_prot`: `1 kΩ` series resistor between audio jack / circuit and GPIO pin (current limiting)
 - `D1`, `D2` (optional): `1N4148` / Schottky clamping diodes from input node to `3.3V` and `GND`
 
-#### ASCII Schematic (`LM393` Comparator Powered from `3.3V`)
+#### ASCII Schematic (Bare `LM393` IC Powered from `3.3V`)
 ```text
-                        +3.3V (Pin 1)
-                          |
-                         [R1] 100k
-                          |           +3.3V
-  Audio In ----||---------+---(+)       |
-              C1 4.7uF    |   | LM393  [R_pullup] 10k
-                         [R2] |         |
-                         100k |---(-)---+----[R_prot 1k]----> GPIO 17 (Pin 11)
-                          |   |   |     |
-                         GND  |   +--[R_hyst 1M]--+ (optional hysteresis)
-                              |
-                         1.65V ref (from another 100k/100k divider to GND)
+                        +3.3V (Pin 1)                 +3.3V (Pin 1)
+                          |                             |
+                         [R1] 100k                     [R_pullup] 10k
+                          |                             |
+  Audio In ----||---------+---(+)                       |
+              C1 4.7uF    |   |  LM393    OUT ----------+----[R_prot 1k]----> GPIO 17 (Pin 11)
+                         [R2] |    |                    |
+                         47k  |---(-)                   |
+                          |   |    |                    |
+                         GND  |    +-- 1.05V Vref       |
+                              |    (separate 100k/47k   |
+                              |     divider to +3.3V/GND)
+                              |                         |
+                              +------[R_hyst 1M]--------+ (positive feedback to +)
 ```
 *(For a `74HC14`, bias the input to `~1.65V` with `R1=R2=100 kΩ`, feed through `C1`, and take the output directly through `R_prot = 1 kΩ` to `GPIO 17`.)*
+
+> [!NOTE]
+> **Using a pre-built `BUCCK_LM393_JM_V1.1` module?** Do **not** use the bare-IC `3.3V` wiring above: the module is rated for `4.5–28V` (`+5V`), already includes an onboard `10 kΩ` pull-up on `IN` (omit external `R1` and bias with `R2 = 4.7 kΩ` to `GND`), and outputs `5V` on `D` (`5.1 kΩ` pull-up). Follow [`lm393-wiring-schematic.svg`](lm393-wiring-schematic.svg) / [`lm393-wiring-schematic.png`](lm393-wiring-schematic.png) for **Option A (Schottky diode + `3.3V` pull-up)** or **Option B (resistors-only output divider)**.
 
 #### Raspberry Pi Zero 2W GPIO Wiring
 | Signal | BCM GPIO | Physical Pin |
