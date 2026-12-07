@@ -26,7 +26,22 @@ mkdir -p \
     "${MSXDATA_DIR}/systemroms" \
     "${MSXDATA_DIR}/saves" \
     "${MSXDATA_DIR}/config/openmsx" \
-    "${MSXDATA_DIR}/config/ssh"
+    "${MSXDATA_DIR}/config/ssh" \
+    "${MSXDATA_DIR}/LICENSES"
+
+# Stage open-source license texts and attribution notices on MSXDATA
+[ -f "${TARGET_DIR}/usr/share/licenses/openmsx/GPL.txt" ] && \
+    install -m 0644 "${TARGET_DIR}/usr/share/licenses/openmsx/GPL.txt" "${MSXDATA_DIR}/LICENSES/GPL-2.0.txt"
+[ -f "${TARGET_DIR}/usr/share/licenses/openmsx/authors.txt" ] && \
+    install -m 0644 "${TARGET_DIR}/usr/share/licenses/openmsx/authors.txt" "${MSXDATA_DIR}/LICENSES/openMSX-authors.txt"
+[ -f "${TARGET_DIR}/usr/share/licenses/openmsx/cbios.txt" ] && \
+    install -m 0644 "${TARGET_DIR}/usr/share/licenses/openmsx/cbios.txt" "${MSXDATA_DIR}/LICENSES/C-BIOS-LICENSE.txt"
+[ -f "${TARGET_DIR}/usr/share/licenses/openmsx/imgui-LICENSE.txt" ] && \
+    install -m 0644 "${TARGET_DIR}/usr/share/licenses/openmsx/imgui-LICENSE.txt" "${MSXDATA_DIR}/LICENSES/imgui-LICENSE.txt"
+[ -f "${TARGET_DIR}/usr/share/licenses/openmsx/ImGuiFileDialog-LICENSE.txt" ] && \
+    install -m 0644 "${TARGET_DIR}/usr/share/licenses/openmsx/ImGuiFileDialog-LICENSE.txt" "${MSXDATA_DIR}/LICENSES/ImGuiFileDialog-LICENSE.txt"
+[ -f "${TARGET_DIR}/usr/share/licenses/tiny-openmsx/NOTICE" ] && \
+    install -m 0644 "${TARGET_DIR}/usr/share/licenses/tiny-openmsx/NOTICE" "${MSXDATA_DIR}/LICENSES/NOTICE.txt"
 
 cat > "${MSXDATA_DIR}/wifi.conf.example" <<'EOF'
 # Rename this file to wifi.conf to enable background Wi-Fi + SSH/SFTP.
@@ -46,9 +61,19 @@ Tiny-openMSX (Raspberry Pi 64-bit) - MSXDATA Partition
                 If absent, Tiny-openMSX boots C-BIOS MSX2+ automatically.
 - saves/      : Savestates and SRAM saves
 - config/     : openMSX settings, setup.conf / machine.conf overrides, and SSH host keys
+- LICENSES/   : GPL-2.0, C-BIOS BSD-2-Clause, Dear ImGui, and Tiny-openMSX notices
 
-Press F10 inside openMSX to open the on-screen menu (load ROMs/disks,
-savestates, or Exit to cleanly power off the Raspberry Pi).
+Move the mouse to the top of the screen (or press Super/Win or Menu) inside
+openMSX to open the on-screen menu bar (load ROMs/disks, savestates, network
+settings, or Exit to cleanly power off). Press F10 to toggle the command console.
+
+License & Attribution
+---------------------
+Tiny-openMSX is an unofficial, independent distribution and is not affiliated
+with or endorsed by the openMSX Team. Built with openMSX (https://openmsx.org,
+GPL-2.0-only) and C-BIOS (http://cbios.sourceforge.net/, BSD-2-Clause).
+Complete source code and Buildroot legal-info are available at:
+  https://github.com/rfocosi/tiny-openmsx
 EOF
 
 trap 'rm -rf "${GENIMAGE_TMP}"' EXIT

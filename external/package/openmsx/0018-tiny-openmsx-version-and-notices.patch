@@ -1,0 +1,270 @@
+diff -ruN a/build/version.py b/build/version.py
+--- a/build/version.py	2026-10-28 06:35:11.000000000 -0300
++++ b/build/version.py	2026-12-06 20:58:57.464648921 -0300
+@@ -1,3 +1,4 @@
++# Modified by Tiny-openMSX (2026-12-06): set downstream version suffix.
+ # Contains the openMSX version number and versioning related functions.
+ 
+ from executils import captureStdout
+@@ -21,7 +22,7 @@
+ androidReleaseVersionCode=22
+ 
+ # Note: suffix should be empty or with dash, like "-rc2" or "-test1"
+-packageVersionSuffix = ''
++packageVersionSuffix = '-tiny-openmsx'
+ packageVersion = packageVersionNumber + packageVersionSuffix
+ 
+ # Is this a release version ("True") or development version ("False").
+diff -ruN a/meson.build b/meson.build
+--- a/meson.build	2026-12-03 11:42:01.923310910 -0300
++++ b/meson.build	2026-12-06 20:58:57.465100239 -0300
+@@ -1,3 +1,4 @@
++# Modified by Tiny-openMSX (2026-12-06): GLES2/KMSDRM build support.
+ project(
+     'openMSX', 'cpp',
+     license: 'GPL-2.0-only',
+diff -ruN a/meson_options.txt b/meson_options.txt
+--- a/meson_options.txt	2026-12-03 11:42:01.923142181 -0300
++++ b/meson_options.txt	2026-12-06 20:58:57.465143089 -0300
+@@ -1,3 +1,4 @@
++# Modified by Tiny-openMSX (2026-12-06): GLES2/KMSDRM build support.
+ option('alsamidi', type: 'feature', value: 'auto',
+     description: 'MIDI out pluggable using ALSA (Linux-only)'
+ )
+diff -ruN a/share/extensions/smxwifi.xml b/share/extensions/smxwifi.xml
+--- a/share/extensions/smxwifi.xml	2026-12-03 11:42:01.981778293 -0300
++++ b/share/extensions/smxwifi.xml	2026-12-06 20:58:57.465188256 -0300
+@@ -1,5 +1,6 @@
+ <?xml version="1.0" ?>
+ <!DOCTYPE msxconfig SYSTEM 'msxconfig2.dtd'>
++<!-- Modified by Tiny-openMSX (2026-12-06): added ESPUNAPI_IO.rom v1.4 SHA-1. -->
+ <msxconfig>
+   <info>
+     <name>SM-X WiFi</name>
+diff -ruN a/src/cassette/AudioInCassette.cc b/src/cassette/AudioInCassette.cc
+--- a/src/cassette/AudioInCassette.cc	2026-12-03 11:42:01.936914150 -0300
++++ b/src/cassette/AudioInCassette.cc	2026-12-06 20:58:57.464948287 -0300
+@@ -1,3 +1,6 @@
++// SPDX-License-Identifier: GPL-2.0-only
++// Copyright (C) 2026 Roberto Focosi (Tiny-openMSX)
++// Added for Tiny-openMSX (2026-12-06), licensed under GNU GPL v2 only (matching openMSX).
+ #include "AudioInCassette.hh"
+ 
+ #include "CliComm.hh"
+diff -ruN a/src/cassette/AudioInCassette.hh b/src/cassette/AudioInCassette.hh
+--- a/src/cassette/AudioInCassette.hh	2026-12-03 11:42:01.936874641 -0300
++++ b/src/cassette/AudioInCassette.hh	2026-12-06 20:58:57.464858944 -0300
+@@ -1,3 +1,6 @@
++// SPDX-License-Identifier: GPL-2.0-only
++// Copyright (C) 2026 Roberto Focosi (Tiny-openMSX)
++// Added for Tiny-openMSX (2026-12-06), licensed under GNU GPL v2 only (matching openMSX).
+ #ifndef AUDIOINCASSETTE_HH
+ #define AUDIOINCASSETTE_HH
+ 
+diff -ruN a/src/cassette/GpioCassette.cc b/src/cassette/GpioCassette.cc
+--- a/src/cassette/GpioCassette.cc	2026-12-03 11:42:01.994578767 -0300
++++ b/src/cassette/GpioCassette.cc	2026-12-06 20:58:57.465053754 -0300
+@@ -1,3 +1,6 @@
++// SPDX-License-Identifier: GPL-2.0-only
++// Copyright (C) 2026 Roberto Focosi (Tiny-openMSX)
++// Added for Tiny-openMSX (2026-12-06), licensed under GNU GPL v2 only (matching openMSX).
+ #include "GpioCassette.hh"
+ 
+ #include "CliComm.hh"
+diff -ruN a/src/cassette/GpioCassette.hh b/src/cassette/GpioCassette.hh
+--- a/src/cassette/GpioCassette.hh	2026-12-03 11:42:01.962973392 -0300
++++ b/src/cassette/GpioCassette.hh	2026-12-06 20:58:57.465008043 -0300
+@@ -1,3 +1,6 @@
++// SPDX-License-Identifier: GPL-2.0-only
++// Copyright (C) 2026 Roberto Focosi (Tiny-openMSX)
++// Added for Tiny-openMSX (2026-12-06), licensed under GNU GPL v2 only (matching openMSX).
+ #ifndef GPIOCASSETTE_HH
+ #define GPIOCASSETTE_HH
+ 
+diff -ruN a/src/config/HardwareConfig.cc b/src/config/HardwareConfig.cc
+--- a/src/config/HardwareConfig.cc	2026-12-03 11:42:01.932632433 -0300
++++ b/src/config/HardwareConfig.cc	2026-12-06 20:58:57.465555453 -0300
+@@ -1,3 +1,4 @@
++// Modified by Tiny-openMSX (2026-12-06): downstream Tiny-openMSX changes.
+ #include "HardwareConfig.hh"
+ 
+ #include "CartridgeSlotManager.hh"
+diff -ruN a/src/file/FileContext.cc b/src/file/FileContext.cc
+--- a/src/file/FileContext.cc	2026-12-03 11:42:01.932552535 -0300
++++ b/src/file/FileContext.cc	2026-12-06 20:58:57.465609302 -0300
+@@ -1,3 +1,4 @@
++// Modified by Tiny-openMSX (2026-12-06): downstream Tiny-openMSX changes.
+ #include "FileContext.hh"
+ 
+ #include "FileException.hh"
+diff -ruN a/src/file/FileContext.hh b/src/file/FileContext.hh
+--- a/src/file/FileContext.hh	2026-12-03 11:42:01.932365022 -0300
++++ b/src/file/FileContext.hh	2026-12-06 20:58:57.465651092 -0300
+@@ -1,3 +1,4 @@
++// Modified by Tiny-openMSX (2026-12-06): downstream Tiny-openMSX changes.
+ #ifndef FILECONTEXT_HH
+ #define FILECONTEXT_HH
+ 
+diff -ruN a/src/file/FilePoolCore.cc b/src/file/FilePoolCore.cc
+--- a/src/file/FilePoolCore.cc	2026-12-03 11:42:01.927903557 -0300
++++ b/src/file/FilePoolCore.cc	2026-12-06 20:58:57.465708931 -0300
+@@ -1,3 +1,4 @@
++// Modified by Tiny-openMSX (2026-12-06): downstream Tiny-openMSX changes.
+ #include "FilePoolCore.hh"
+ 
+ #include "FileException.hh"
+diff -ruN a/src/file/FilePoolCore.hh b/src/file/FilePoolCore.hh
+--- a/src/file/FilePoolCore.hh	2026-12-03 11:42:01.927797581 -0300
++++ b/src/file/FilePoolCore.hh	2026-12-06 20:58:57.465760704 -0300
+@@ -1,3 +1,4 @@
++// Modified by Tiny-openMSX (2026-12-06): downstream Tiny-openMSX changes.
+ #ifndef FILEPOOLCORE_HH
+ #define FILEPOOLCORE_HH
+ 
+diff -ruN a/src/ide/HD.cc b/src/ide/HD.cc
+--- a/src/ide/HD.cc	2026-12-03 11:42:01.932699053 -0300
++++ b/src/ide/HD.cc	2026-12-06 20:58:57.465807188 -0300
+@@ -1,3 +1,4 @@
++// Modified by Tiny-openMSX (2026-12-06): downstream Tiny-openMSX changes.
+ #include "HD.hh"
+ 
+ #include "DeviceConfig.hh"
+diff -ruN a/src/imgui/ImGuiConnector.cc b/src/imgui/ImGuiConnector.cc
+--- a/src/imgui/ImGuiConnector.cc	2026-12-03 11:42:01.963333747 -0300
++++ b/src/imgui/ImGuiConnector.cc	2026-12-06 20:58:57.465850509 -0300
+@@ -1,3 +1,4 @@
++// Modified by Tiny-openMSX (2026-12-06): downstream Tiny-openMSX changes.
+ #include "ImGuiConnector.hh"
+ 
+ #include "ImGuiCpp.hh"
+diff -ruN a/src/imgui/ImGuiConsole.cc b/src/imgui/ImGuiConsole.cc
+--- a/src/imgui/ImGuiConsole.cc	2026-12-03 11:42:01.985619773 -0300
++++ b/src/imgui/ImGuiConsole.cc	2026-12-06 20:58:57.465920695 -0300
+@@ -1,3 +1,4 @@
++// Modified by Tiny-openMSX (2026-12-06): downstream Tiny-openMSX changes.
+ #include "ImGuiConsole.hh"
+ 
+ #include "ImGuiCpp.hh"
+diff -ruN a/src/imgui/ImGuiHelp.cc b/src/imgui/ImGuiHelp.cc
+--- a/src/imgui/ImGuiHelp.cc	2026-10-28 06:35:11.000000000 -0300
++++ b/src/imgui/ImGuiHelp.cc	2026-12-06 20:58:57.464791070 -0300
+@@ -1,3 +1,4 @@
++// Modified by Tiny-openMSX (2026-12-06): identify unofficial Tiny-openMSX build in About dialog.
+ #include "ImGuiHelp.hh"
+ 
+ #include "ImGuiCpp.hh"
+@@ -91,6 +92,7 @@
+ 			ImGui::Spacing();
+ 			ImGui::TextUnformatted("license: GPL2"sv);
+ 			ImGui::Text("%s The openMSX Team", Version::COPYRIGHT);
++			ImGui::TextUnformatted("Modified for Tiny-openMSX (unofficial build)"sv);
+ 
+ 			ImGui::TextUnformatted("Visit our website:"sv);
+ 			ImGui::SameLine();
+diff -ruN a/src/imgui/ImGuiMachine.cc b/src/imgui/ImGuiMachine.cc
+--- a/src/imgui/ImGuiMachine.cc	2026-12-03 11:42:01.949581078 -0300
++++ b/src/imgui/ImGuiMachine.cc	2026-12-06 20:58:57.466091148 -0300
+@@ -1,3 +1,4 @@
++// Modified by Tiny-openMSX (2026-12-06): downstream Tiny-openMSX changes.
+ #include "ImGuiMachine.hh"
+ 
+ #include "CustomFont.h"
+diff -ruN a/src/imgui/ImGuiManager.cc b/src/imgui/ImGuiManager.cc
+--- a/src/imgui/ImGuiManager.cc	2026-12-03 11:42:01.998819024 -0300
++++ b/src/imgui/ImGuiManager.cc	2026-12-06 20:58:57.466233675 -0300
+@@ -1,3 +1,4 @@
++// Modified by Tiny-openMSX (2026-12-06): downstream Tiny-openMSX changes.
+ #include "ImGuiManager.hh"
+ 
+ #include "ImGuiBreakPoints.hh"
+diff -ruN a/src/imgui/ImGuiManager.hh b/src/imgui/ImGuiManager.hh
+--- a/src/imgui/ImGuiManager.hh	2026-12-03 11:42:01.999078765 -0300
++++ b/src/imgui/ImGuiManager.hh	2026-12-06 20:58:57.466304673 -0300
+@@ -1,3 +1,4 @@
++// Modified by Tiny-openMSX (2026-12-06): downstream Tiny-openMSX changes.
+ #ifndef IMGUI_MANAGER_HH
+ #define IMGUI_MANAGER_HH
+ 
+diff -ruN a/src/imgui/ImGuiMedia.cc b/src/imgui/ImGuiMedia.cc
+--- a/src/imgui/ImGuiMedia.cc	2026-12-03 11:42:01.932933653 -0300
++++ b/src/imgui/ImGuiMedia.cc	2026-12-06 20:58:57.466510466 -0300
+@@ -1,3 +1,4 @@
++// Modified by Tiny-openMSX (2026-12-06): downstream Tiny-openMSX changes.
+ #include "ImGuiMedia.hh"
+ 
+ #include "ImGuiCpp.hh"
+diff -ruN a/src/imgui/ImGuiSettings.cc b/src/imgui/ImGuiSettings.cc
+--- a/src/imgui/ImGuiSettings.cc	2026-12-03 11:42:01.989916683 -0300
++++ b/src/imgui/ImGuiSettings.cc	2026-12-06 20:58:57.466873461 -0300
+@@ -1,3 +1,4 @@
++// Modified by Tiny-openMSX (2026-12-06): downstream Tiny-openMSX changes.
+ #include "ImGuiSettings.hh"
+ 
+ #include "ImGuiCpp.hh"
+diff -ruN a/src/imgui/ImGuiSettings.hh b/src/imgui/ImGuiSettings.hh
+--- a/src/imgui/ImGuiSettings.hh	2026-12-03 11:42:01.990309869 -0300
++++ b/src/imgui/ImGuiSettings.hh	2026-12-06 20:58:57.466982749 -0300
+@@ -1,3 +1,4 @@
++// Modified by Tiny-openMSX (2026-12-06): downstream Tiny-openMSX changes.
+ #ifndef IMGUI_SETTINGS_HH
+ #define IMGUI_SETTINGS_HH
+ 
+diff -ruN a/src/main.cc b/src/main.cc
+--- a/src/main.cc	2026-12-03 11:42:01.999252221 -0300
++++ b/src/main.cc	2026-12-06 20:58:57.465231166 -0300
+@@ -2,6 +2,7 @@
+  *  openmsx - the MSX emulator that aims for perfection
+  *
+  */
++// Modified by Tiny-openMSX (2026-12-06): downstream Tiny-openMSX changes.
+ 
+ #include "CliServer.hh"
+ #include "CommandLineParser.hh"
+diff -ruN a/src/MSXMotherBoard.hh b/src/MSXMotherBoard.hh
+--- a/src/MSXMotherBoard.hh	2026-12-03 11:42:01.932249981 -0300
++++ b/src/MSXMotherBoard.hh	2026-12-06 20:58:57.465279986 -0300
+@@ -1,3 +1,4 @@
++// Modified by Tiny-openMSX (2026-12-06): downstream Tiny-openMSX changes.
+ #ifndef MSXMOTHERBOARD_HH
+ #define MSXMOTHERBOARD_HH
+ 
+diff -ruN a/src/PluggableFactory.cc b/src/PluggableFactory.cc
+--- a/src/PluggableFactory.cc	2026-12-03 11:42:01.963247604 -0300
++++ b/src/PluggableFactory.cc	2026-12-06 20:58:57.465328344 -0300
+@@ -1,3 +1,4 @@
++// Modified by Tiny-openMSX (2026-12-06): downstream Tiny-openMSX changes.
+ #include "PluggableFactory.hh"
+ 
+ #include "JoyHandle.hh"
+diff -ruN a/src/Reactor.cc b/src/Reactor.cc
+--- a/src/Reactor.cc	2026-12-03 11:42:01.949854991 -0300
++++ b/src/Reactor.cc	2026-12-06 20:58:57.465459384 -0300
+@@ -1,3 +1,4 @@
++// Modified by Tiny-openMSX (2026-12-06): downstream Tiny-openMSX changes.
+ #include "Reactor.hh"
+ 
+ #include "AfterCommand.hh"
+diff -ruN a/src/video/GLUtil.hh b/src/video/GLUtil.hh
+--- a/src/video/GLUtil.hh	2026-12-03 11:42:01.923487545 -0300
++++ b/src/video/GLUtil.hh	2026-12-06 20:58:57.467028888 -0300
+@@ -1,3 +1,4 @@
++// Modified by Tiny-openMSX (2026-12-06): downstream Tiny-openMSX changes.
+ #ifndef GLUTIL_HH
+ #define GLUTIL_HH
+ 
+diff -ruN a/src/video/SDLVideoSystem.cc b/src/video/SDLVideoSystem.cc
+--- a/src/video/SDLVideoSystem.cc	2026-12-03 11:42:01.958814199 -0300
++++ b/src/video/SDLVideoSystem.cc	2026-12-06 20:58:57.467073879 -0300
+@@ -1,3 +1,4 @@
++// Modified by Tiny-openMSX (2026-12-06): downstream Tiny-openMSX changes.
+ #include "SDLVideoSystem.hh"
+ 
+ #include "Display.hh"
+diff -ruN a/src/video/VisibleSurface.cc b/src/video/VisibleSurface.cc
+--- a/src/video/VisibleSurface.cc	2026-12-03 11:42:01.958992811 -0300
++++ b/src/video/VisibleSurface.cc	2026-12-06 20:58:57.467133733 -0300
+@@ -1,3 +1,4 @@
++// Modified by Tiny-openMSX (2026-12-06): downstream Tiny-openMSX changes.
+ #include "VisibleSurface.hh"
+ 
+ #include "Display.hh"

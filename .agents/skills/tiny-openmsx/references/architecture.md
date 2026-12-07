@@ -7,7 +7,7 @@ tiny-openmsx/
 ├── Dockerfile                                    # Buildroot 2026.02.3 LTS builder (Debian bookworm-slim)
 ├── build.sh                                      # Docker wrapper for RPi64 (output/) and QEMU (output-qemu/)
 ├── run-qemu.sh                                   # Local aarch64-virt + VirGL QEMU runner
-├── .github/workflows/release.yml                 # Tag-triggered CI build -> tiny-openmsx.img.{zip,xz} + SHA256SUMS.txt
+├── .github/workflows/release.yml                 # Tag-triggered CI build -> tiny-openmsx.img.{zip,xz}, legal-info, sources, SHA256SUMS.txt
 └── external/
     ├── configs/
     │   ├── tiny_openmsx_rpi64_defconfig          # Universal 64-bit RPi (Zero 2 W, Pi 3, Pi 4/400/CM4, Pi 5/500/CM5)
@@ -33,7 +33,7 @@ tiny-openmsx/
     │           └── usb-audio-init.sh             # Disables AGC / sets unity gain on USB audio capture cards
     └── package/openmsx/
         ├── openmsx.mk                            # openMSX RELEASE_22_0 Meson package (GLES2, KMSDRM)
-        └── 0001..0017-*.patch                    # Local openMSX patches (applied in sorted order)
+        └── 0001..0018-*.patch                    # Local openMSX patches (applied in sorted order)
 ```
 
 ## Current openMSX Patch Inventory
@@ -58,6 +58,7 @@ tiny-openmsx/
 | `0015-ethernet-status-menu.patch` | Groups Ethernet (when `eth0` exists), Wi-Fi, SSH, SMB, User password under **Settings → Network** |
 | `0016-gpio-cassette-autodetect-chip.patch` | Defaults `cassette-gpio-chip` to `"auto"` (`pinctrl-rp1` on Pi 5, `pinctrl-bcm*` on Pi 0–4) |
 | `0017-super-key-menu-and-gamepad-nav.patch` | Super/Win key toggles & focuses `##MainMenuBar` on `ImGuiNavLayer_Menu`; enables `SDL_INIT_GAMECONTROLLER` + gamepad nav when menu is active |
+| `0018-tiny-openmsx-version-and-notices.patch` | Sets `22.0-tiny-openmsx` version suffix, adds unofficial build line to About dialog, and adds GPL-2.0 headers/modification notices |
 
 ## Partition Layout (`output/images/sdcard.img`)
 

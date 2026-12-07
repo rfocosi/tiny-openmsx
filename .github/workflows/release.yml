@@ -34,13 +34,18 @@ jobs:
       - name: Build universal Raspberry Pi 64-bit image
         run: ./build.sh build
 
+      - name: Generate Buildroot legal-info and corresponding sources
+        run: ./build.sh make legal-info
+
       - name: Prepare release assets
         run: |
           mkdir -p release
           cp output/images/sdcard.img release/tiny-openmsx.img
           (cd release && zip -6 tiny-openmsx.img.zip tiny-openmsx.img)
           xz -T0 -6 release/tiny-openmsx.img
-          (cd release && sha256sum tiny-openmsx.img.zip tiny-openmsx.img.xz > SHA256SUMS.txt)
+          tar -czf release/tiny-openmsx-legal-info.tar.gz -C output/legal-info manifest.csv buildroot.config README licenses
+          tar -cf release/tiny-openmsx-sources.tar -C output/legal-info sources
+          (cd release && sha256sum tiny-openmsx.img.zip tiny-openmsx.img.xz tiny-openmsx-legal-info.tar.gz tiny-openmsx-sources.tar > SHA256SUMS.txt)
           ls -lh release/
 
       - name: Publish GitHub Release
@@ -51,6 +56,8 @@ jobs:
           files: |
             release/tiny-openmsx.img.zip
             release/tiny-openmsx.img.xz
+            release/tiny-openmsx-legal-info.tar.gz
+            release/tiny-openmsx-sources.tar
             release/SHA256SUMS.txt
 
       - name: Upload workflow artifact

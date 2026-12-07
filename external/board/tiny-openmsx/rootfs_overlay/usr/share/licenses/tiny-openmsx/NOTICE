@@ -1,0 +1,57 @@
+Tiny-openMSX License, Attribution, and Non-Affiliation Notice
+==============================================================
+
+Copyright (C) 2026 Roberto Focosi (Tiny-openMSX)
+License: GNU General Public License, Version 2 (GPL-2.0-only)
+
+1. Non-Affiliation Notice
+-------------------------
+Tiny-openMSX is an independent, unofficial community Buildroot/Linux
+distribution built around a modified version of openMSX 22.0. It is not
+affiliated with, maintained by, or endorsed by the openMSX Team.
+
+2. openMSX Attribution & License
+--------------------------------
+openMSX (https://openmsx.org)
+Copyright 2001-2026 The openMSX Team
+Licensed under the GNU General Public License, Version 2 (GPL-2.0-only).
+See:
+  - /usr/share/licenses/openmsx/GPL.txt (MSXDATA/LICENSES/GPL-2.0.txt)
+  - /usr/share/licenses/openmsx/authors.txt (MSXDATA/LICENSES/openMSX-authors.txt)
+
+Tiny-openMSX applies downstream patches to openMSX 22.0 (see
+external/package/openmsx/*.patch in the Tiny-openMSX source repository) and
+identifies itself in the emulator version string ("22.0-tiny-openmsx") and
+the "Help -> About openMSX" dialog.
+
+3. C-BIOS Attribution & License
+-------------------------------
+C-BIOS 0.29 (http://cbios.sourceforge.net/)
+Licensed under the 2-Clause BSD License.
+See:
+  - /usr/share/licenses/openmsx/cbios.txt (MSXDATA/LICENSES/C-BIOS-LICENSE.txt)
+
+C-BIOS ROMs are bundled as the default MSX/MSX2/MSX2+ firmware so Tiny-openMSX
+boots out-of-the-box without copyrighted MSX system ROMs. Additionally, the
+8x8 bitmap font used to render the Tiny-openMSX boot splash screen (splash.png)
+is extracted from cbios_main_msx2+.rom under the C-BIOS 2-Clause BSD License.
+
+4. Bundled UI Libraries & Aggregate OS Components
+-------------------------------------------------
+openMSX also includes:
+  - Dear ImGui (MIT License): /usr/share/licenses/openmsx/imgui-LICENSE.txt
+  - ImGuiFileDialog (MIT License): /usr/share/licenses/openmsx/ImGuiFileDialog-LICENSE.txt
+
+Other operating system packages included in this Buildroot image (Linux kernel,
+BusyBox, Mesa3D, SDL2, OpenSSH, ksmbd-tools, wsdd2, Raspberry Pi firmware, etc.)
+are separate and independent works in an aggregate distribution and remain under
+their respective licenses.
+
+5. Corresponding Source Code
+----------------------------
+Complete build scripts, patches, and corresponding source code for Tiny-openMSX
+and all open-source components in this image are available at:
+  - Repository: https://github.com/rfocosi/tiny-openmsx
+  - Release assets: tiny-openmsx-sources.tar and tiny-openmsx-legal-info.tar.gz
+    attached to each GitHub Release
+  - Local reproduction: run `./build.sh make legal-info` from the repository

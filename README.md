@@ -38,6 +38,7 @@ Other helper commands:
 - `./build.sh linux-menuconfig` — Open Linux kernel menuconfig
 - `./build.sh clean-openmsx` — Clean `openmsx` build directory
 - `./build.sh make <target>` — Run any Buildroot `make` target for Raspberry Pi (`output/`)
+- `./build.sh make legal-info` — Collect licenses, manifest, and corresponding source tarballs into `output/legal-info/`
 - `./build.sh make-qemu <target>` — Run any Buildroot `make` target for QEMU (`output-qemu/`)
 - `./build.sh shell` — Open an interactive shell inside the builder container
 
@@ -132,3 +133,13 @@ Fallback options for `./run-qemu.sh`:
 - `./run-qemu.sh --headless` — Headless VirGL (`egl-headless`) smoke test.
 - `./run-qemu.sh -netdev user,id=net0 -device virtio-net-pci,netdev=net0` — Attach a virtual `eth0` NIC to test Ethernet auto-DHCP and **Settings → Network → Ethernet**.
 - Persistent test data is stored in `output-qemu/msxdata.vfat` (you can inspect/copy files into it with `mtools` or mount it via loop device).
+
+---
+
+## License, Attribution & Disclaimer
+
+- **License (`GPL-2.0-only`):** Tiny-openMSX, its Buildroot external integration, and all patches in [`external/package/openmsx/`](external/package/openmsx/) are licensed under the **GNU General Public License, Version 2 (GPL-2.0-only)** to match upstream openMSX 22.0 (see [`LICENSE`](LICENSE)).
+- **Non-Affiliation:** Tiny-openMSX is an independent, unofficial community distribution and is **not** affiliated with, maintained by, or endorsed by the openMSX Team. The emulator binary identifies itself as `openMSX 22.0-tiny-openmsx` and notes the downstream build in **Help → About openMSX**.
+- **openMSX Attribution:** Built with [openMSX](https://openmsx.org) (`Copyright 2001–2026 The openMSX Team`, `GPL-2.0-only`).
+- **C-BIOS Attribution:** Out-of-the-box boot firmware uses [C-BIOS](http://cbios.sourceforge.net/) (`2-Clause BSD License`), and the 8×8 bitmap font in `splash.png` is extracted from `cbios_main_msx2+.rom`. No copyrighted MSX system ROMs are included in the image.
+- **Aggregate OS Components & Corresponding Source:** Other Linux OS packages bundled in the SD card image (Linux kernel, BusyBox, Mesa3D, SDL2, OpenSSH, `ksmbd-tools`, `wsdd2`, Raspberry Pi firmware, etc.) are independent works in an aggregate distribution and remain under their respective licenses. Complete license files are installed in `/usr/share/licenses/` and `MSXDATA/LICENSES/`, and every GitHub Release includes `tiny-openmsx-legal-info.tar.gz` and `tiny-openmsx-sources.tar` (reproducible locally with `./build.sh make legal-info`).
